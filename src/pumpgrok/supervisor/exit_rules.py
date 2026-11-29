@@ -117,7 +117,7 @@ class LedgerExitBook:
     def _fold_ledger(self, store: LedgerStore) -> tuple[Any, dict[str, int]]:
         """Fold only the rows appended since the last pass; same result as a full re-read."""
         key = (id(store), str(store.path))
-        if self._fold is not None and self._fold[0] == key:
+        if self._fold is not None and self._fold[0] == key and self._fold[1] <= store.count():
             _, last_seq, state, opened_seq = self._fold
         else:
             last_seq = 0

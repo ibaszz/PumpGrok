@@ -102,7 +102,7 @@ async def _replay_exit(
     ctx: SeatContext, *, store: LedgerStore, trading: _ReplayTrading | None
 ) -> dict[str, Any]:
     """Exit seat: count opens, then run one rule pass with a trading wiring."""
-    opened = [e for e in store.read(limit=None) if e.get("type") == "PositionOpened"]
+    opened = store.read(types=("PositionOpened",), limit=None)
     if trading is None or ctx.observe_only:
         return {"open": len(opened), "rule_sells": 0}
     sold = await _run_exit_rules(trading)

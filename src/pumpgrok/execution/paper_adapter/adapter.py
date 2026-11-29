@@ -104,8 +104,10 @@ class PaperAdapter(
         # Fold only rows appended since the last call: the ledger is append-only, and a
         # full re-read on every order and mark made replay quadratic in ledger length.
         key = (str(self._store.path), initial, day)
-        if self._fold_cache is not None and self._fold_cache[0] == key:
-            _, last_seq, state = self._fold_cache
+        cache = self._fold_cache
+        # A ledger rebuilt at the same path restarts its sequence: refold from genesis.
+        if cache is not None and cache[0] == key and cache[1] <= self._store.count():
+            _, last_seq, state = cache
         else:
             last_seq = 0
             state = initial_state(source=self._source, initial_equity_lamports=initial, day_utc=day)

@@ -76,6 +76,8 @@ class RiskEngine(_EngineSteps):
         feed_health: Any = None,
     ) -> None:
         self._store = store
+        # Incremental fold cache: (key, last seq, state); see _fold.
+        self._fold_cache: tuple[tuple[str, int, str, str], int, LedgerState] | None = None
         self._budget = budget
         self._ids = ids
         self._clock = clock
@@ -123,7 +125,11 @@ class RiskEngine(_EngineSteps):
         return format_ts_utc(self._clock.now())
 
     def _fold(self) -> LedgerState:
-        events = self._store.read(since_seq=1, limit=None)
+        """Fold the ledger; rows already folded under the same key are not re-read.
+
+        The ledger is append-only, so folding only the rows after the cached sequence
+        gives the same state as a full re-read, which made replay quadratic in length.
+        """
         meta_equity = self._store.get_meta("initial_equity_lamports")
         initial = (
             int(meta_equity) if meta_equity is not None else budget_equity_lamports(self._budget)
@@ -131,17 +137,21 @@ class RiskEngine(_EngineSteps):
         meta_source = self._store.get_meta("source")
         if meta_source:
             source = meta_source
-        elif events:
-            source = str(events[0]["source"])
         else:
-            source = "paper"
-        state = initial_state(
-            source=source,
-            initial_equity_lamports=initial,
-            day_utc=utc_day(self._clock.now()),
-        )
-        for event in events:
+            first = self._store.read(since_seq=1, limit=1)
+            source = str(first[0]["source"]) if first else "paper"
+        day = utc_day(self._clock.now())
+        key = (str(self._store.path), initial, source, day)
+        cache = self._fold_cache
+        if cache is not None and cache[0] == key and cache[1] <= self._store.count():
+            _, last_seq, state = cache
+        else:
+            last_seq = 0
+            state = initial_state(source=source, initial_equity_lamports=initial, day_utc=day)
+        for event in self._store.read(since_seq=last_seq + 1, limit=None):
             state = reduce(state, event)
+            last_seq = int(event["seq"])
+        self._fold_cache = (key, last_seq, state)
         return state
 
     def attach_flatten_hook(self, hook: Callable[[], Awaitable[None]]) -> None:
