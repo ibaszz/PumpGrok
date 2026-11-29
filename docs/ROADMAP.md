@@ -44,9 +44,9 @@ yes before implementation.
 
 | ID | Item | Size | Depends on |
 |----|------|------|------------|
-| P3-1 | Read-only research dashboard served by desk-gateway behind the existing bearer auth: overview, candidates, positions, journal, system health. Server-rendered, no external assets, every number labeled SIMULATED and stamped with freshness. Reuse `console.py` primitives | L | P1-2, P1-4 |
+| P3-1 | **Done, 2026-11-29.** `services/desk-gateway/src/desk_gateway/dashboard.py`: `GET /dashboard/<screen>` (overview, candidates, positions, journal, health, lab) behind the existing per-seat bearer tokens (any seat token views; 401 otherwise). Server-rendered ASCII HTML from the console primitives, ledger opened with a read-only sqlite URI, `default-src 'none'` CSP, no script or external asset, every column labeled SIMULATED, every page stamped with render time and last-event age; ledger text escaped, cut to 160 characters and scrubbed of the console's forbidden words. Not done: a browser login (the bearer header needs curl or a header-adding proxy) | L | P1-2, P1-4 |
 | P3-2 | **Done, 2026-11-29.** Every alert is prefixed `[PAPER]`; `notify.muted_kinds` and per-kind `notify.cooldown_s` gate the network sinks only (stdout and the alert file always record); `critical` ignores both; unknown kinds refused at build. Daily and weekly summary: `report --daily --notify` from the operator's cron (no in-process scheduler) | M | none |
-| P3-3 | Wallet and strategy-lab screens | M | P2-1, P2-4 |
+| P3-3 | **Partly done, 2026-11-29.** Strategy-lab screen: `/dashboard/lab` lists recorded `pumpgrok backtest` runs under `var/backtest/` (run id, dataset, seed, trial count, holdout net lamports, param-set hash). Open: wallet screen (needs P2-1); sensitivity reports are stdout-only, so they are not listed | M | P2-1, P2-4 |
 
 ## P4: optional integrations
 

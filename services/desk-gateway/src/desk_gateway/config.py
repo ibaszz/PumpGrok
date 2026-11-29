@@ -32,6 +32,9 @@ class GatewayConfig:
     repo_root: Path
     tokens: Mapping[str, str] = field(repr=False)
     ledger_path: Path = PAPER_LEDGER_PATH
+    # Recorded ``pumpgrok backtest`` runs (manifest.json, trials.jsonl, holdout.sqlite) the
+    # read-only dashboard lab screen lists (P3-3).
+    backtest_dir: Path = Path("var") / "backtest"
     # Bot token for the alert channel (RISK-004). Empty means no Telegram kill source.
     telegram_token: str = field(default="", repr=False)
 
