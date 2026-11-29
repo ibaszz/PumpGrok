@@ -242,3 +242,24 @@ overrides the model per agent (keys checked against the four model-calling agent
 Consequence: switching model vendor is configuration only. The event-mode `GrokGateway`
 is unchanged; it still runs on its replay transport. Replay LLM records do not depend on
 the agent request body, so no fixture moved.
+
+## D-020 The curve layout comes from mainnet bytes; Mayhem curves are real, not decode errors
+
+Context: P1-1 and P1-6. 22-41% of recorded live ticks carried virtual SOL below the 30 SOL
+a standard curve opens with, and P1-6 assumed a mis-decoded event. The account probe also
+refused every mainnet curve ("completion flag not boolean").
+Decision: read-only RPC on 2026-11-29 (slot 475414656, public keyless endpoint) showed
+(a) the 166-byte curve account is the 49-byte prefix (discriminator, five u64 counters,
+completion flag), then the creator pubkey and an 85-byte trailer; the decoder had a mint
+pubkey after the discriminator, shifting every field by 32 bytes. Fixed, with the mainnet
+bytes as a test fixture. (b) The low-`S` trade events come from the pump program itself
+with `mayhem_mode = true` and 0 bps fees; their virtual minus real token reserve is the
+standard 279.9e12, and a Mayhem curve account read 0.025 SOL of virtual SOL. The decode is
+consistent; these are Mayhem-mode curves and stay priced (constant product held to 0.1%
+on a sampled buy). `S = 0` ticks have no price and now fail closed in `tick_to_candidate`.
+The layout status stays ASSUMED until a human promotes it (OD-04).
+Consequence: replay and backtest prices from live recordings are usable. Open: the filter
+treats `S` as real SOL in the curve (completion at 85 SOL), but recordings carry virtual
+reserves (a fresh standard curve reads 35% progress), and Mayhem curves read as fresh.
+Correcting that moves the synthetic fixtures and their pins, so it is a separate change.
+

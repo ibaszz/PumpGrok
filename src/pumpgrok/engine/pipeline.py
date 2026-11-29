@@ -109,11 +109,12 @@ def tick_to_candidate(event: Mapping[str, Any]) -> Token:
     """Map one replay tick to a candidate carrying exactly the evidence it records."""
     mint = str(event.get("mint", ""))
     reserves = event.get("S")
-    if isinstance(reserves, int) and not isinstance(reserves, bool):
+    # S = 0 has no price (recorded on live data, P1-1), so it reads like unknown reserves.
+    if isinstance(reserves, int) and not isinstance(reserves, bool) and reserves > 0:
         sol_in_curve = reserves
         curve_progress = min(1.0, sol_in_curve / CURVE_COMPLETION_LAMPORTS)
     else:
-        # Unknown reserves read as a full curve, so the admission gate fails closed.
+        # Unknown or zero reserves read as a full curve, so the admission gate fails closed.
         sol_in_curve = 0
         curve_progress = 1.0
     return Token(

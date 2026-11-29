@@ -35,7 +35,7 @@ def test_measure_is_deterministic_and_counts_only_covered_horizons(tmp_path: Pat
     first = measure_calibration(tmp_path)
     assert first == measure_calibration(tmp_path)
     assert (first.ticks, first.priced_ticks, first.whole_second_stamps) == (4, 3, True)
-    assert first.implausible_ticks == 0
+    assert first.small_s_ticks == 0
     floor = first.moves[0]
     assert floor.horizon_s == HORIZONS_S[0]
     # entries at 0 s and 1 s have a later tick past +0.4 s; the 5 s tick does not
@@ -45,11 +45,14 @@ def test_measure_is_deterministic_and_counts_only_covered_horizons(tmp_path: Pat
     assert first.moves[1].p90_abs_bps == 1000
 
 
-def test_implausible_reserve_gives_no_price(tmp_path: Path) -> None:
-    row = '{"S": 1974642465, "T": 1073000000000000, "mint": "m", "ts_utc": "2026-01-01T00:00:00Z"}'
-    (tmp_path / "events.jsonl").write_text(row + "\n", encoding="utf-8")
+def test_mayhem_reserve_is_priced_and_zero_is_not(tmp_path: Path) -> None:
+    rows = [
+        '{"S": 1974642465, "T": 1073000000000000, "mint": "m", "ts_utc": "2026-01-01T00:00:00Z"}',
+        '{"S": 0, "T": 1073000000000000, "mint": "n", "ts_utc": "2026-01-01T00:00:01Z"}',
+    ]
+    (tmp_path / "events.jsonl").write_text("\n".join(rows) + "\n", encoding="utf-8")
     measure = measure_calibration(tmp_path)
-    assert (measure.priced_ticks, measure.implausible_ticks) == (0, 1)
+    assert (measure.priced_ticks, measure.small_s_ticks) == (1, 1)
 
 
 if __name__ == "__main__":

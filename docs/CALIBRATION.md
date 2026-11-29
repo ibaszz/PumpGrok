@@ -7,21 +7,21 @@ was changed.
 
 ## Calibration datasets
 
-| dataset | dataset_digest | ticks | mints | priced ticks | implausible S | whole-second stamps | median tick gap s |
+| dataset | dataset_digest | ticks | mints | priced ticks | S below 30 SOL | whole-second stamps | median tick gap s |
 |---|---|---|---|---|---|---|---|
-| live-01 | `1f42c71658a2f588b727f234bb91885bbe1969e1c61b4feb7fe8986729f8ae0f` | 2425 | 40 | 1126 | 879 | yes | 0.0 |
-| live-01thin | `4c8045fa5ce6d1ee5a02bc2c927ae6c3be70c76ba9f5153ae77168c796355e51` | 330 | 40 | 187 | 75 | yes | 1.0 |
-| live-02 | `6a7879e1fdabf245c6b5c7f82c17d5be925ba8774caa683c651bda0c75b77abd` | 889 | 40 | 309 | 364 | yes | 0.0 |
-| live-03 | `9f69f02c2558eb0bb06e4ddf1dbf1c2ffbbad8cdce632d3cdcd3ddc663e10202` | 193 | 6 | 69 | 22 | yes | 1.0 |
-| live-04 | `b034e15eb40338939fdd253d17a3b03f553584915cda1fe4d80fab28b056f3ee` | 7599 | 123 | 3592 | 2455 | yes | 0.0 |
-| live-04partial | `3b515d28ef90a9b99f09cdb6e3f567ac608b3fb6cafe58c73d3c968ecdd5c7ae` | 3584 | 60 | 1022 | 1231 | yes | 0.0 |
+| live-01 | `1f42c71658a2f588b727f234bb91885bbe1969e1c61b4feb7fe8986729f8ae0f` | 2425 | 40 | 2005 | 879 | yes | 0.0 |
+| live-01thin | `4c8045fa5ce6d1ee5a02bc2c927ae6c3be70c76ba9f5153ae77168c796355e51` | 330 | 40 | 262 | 75 | yes | 3.0 |
+| live-02 | `6a7879e1fdabf245c6b5c7f82c17d5be925ba8774caa683c651bda0c75b77abd` | 889 | 40 | 673 | 364 | yes | 0.0 |
+| live-03 | `9f69f02c2558eb0bb06e4ddf1dbf1c2ffbbad8cdce632d3cdcd3ddc663e10202` | 193 | 6 | 91 | 22 | yes | 1.0 |
+| live-04 | `b034e15eb40338939fdd253d17a3b03f553584915cda1fe4d80fab28b056f3ee` | 7599 | 123 | 6047 | 2455 | yes | 0.0 |
+| live-04partial | `3b515d28ef90a9b99f09cdb6e3f567ac608b3fb6cafe58c73d3c968ecdd5c7ae` | 3584 | 60 | 2253 | 1231 | yes | 1.0 |
 
-Priced ticks carry a plausible virtual SOL reserve (at least the 30 SOL a curve
-opens with) and a token reserve above zero. The rest give no price: `S = 0`, or an
-implausible `S` below 30 SOL. A curve's virtual SOL reserve never drops below its
-opening 30 SOL, so an implausible `S` means the log decode
-(`tools/onchain/pump_events.py`, ASSUMED) misread that event. Many mints mix both
-kinds of tick. Confirm the layout (P1-1) before trusting any recorded price.
+Priced ticks carry a virtual SOL and token reserve above zero; `S = 0` gives no
+price. `S below 30 SOL` counts Mayhem-mode curves: on 2026-11-29 their trade events
+(`mayhem_mode = true`, fee 0 bps) and a mainnet curve account showed virtual SOL far
+below the 30 SOL a standard curve opens with, with the same 279.9M-token gap between
+virtual and real token reserves, so the decode is consistent (P1-1). These ticks are
+priced. A mint can switch between modes within one recording.
 
 ## Constants: measured vs current vs proposed
 
@@ -48,24 +48,24 @@ a buyer), and the 90th / 95th percentile of the magnitude.
 
 | dataset | horizon s | samples | median bps | p90 abs bps | p95 abs bps |
 |---|---|---|---|---|---|
-| live-01 | 0.4 | 983 | 0 | 5147 | 7139 |
-| live-01 | 1.2 | 875 | 0 | 6154 | 7791 |
-| live-01 | 2.731 | 848 | 0 | 6614 | 8341 |
-| live-01thin | 0.4 | 141 | 0 | 3569 | 7878 |
-| live-01thin | 1.2 | 130 | 0 | 5542 | 8245 |
-| live-01thin | 2.731 | 126 | 0 | 7304 | 9017 |
-| live-02 | 0.4 | 248 | 0 | 1419 | 2769 |
-| live-02 | 1.2 | 233 | 0 | 2316 | 2780 |
-| live-02 | 2.731 | 223 | 0 | 2774 | 3714 |
-| live-03 | 0.4 | 64 | 0 | 1595 | 2009 |
-| live-03 | 1.2 | 62 | 0 | 3611 | 4725 |
-| live-03 | 2.731 | 61 | 0 | 5164 | 6729 |
-| live-04 | 0.4 | 3454 | 0 | 1708 | 3428 |
-| live-04 | 1.2 | 3380 | 0 | 2682 | 4736 |
-| live-04 | 2.731 | 3350 | 0 | 3219 | 5847 |
-| live-04partial | 0.4 | 950 | 0 | 792 | 2015 |
-| live-04partial | 1.2 | 932 | 0 | 1553 | 3649 |
-| live-04partial | 2.731 | 911 | 0 | 1770 | 3326 |
+| live-01 | 0.4 | 1859 | 0 | 3744 | 5900 |
+| live-01 | 1.2 | 1751 | -2 | 5432 | 7454 |
+| live-01 | 2.731 | 1727 | -73 | 6731 | 8510 |
+| live-01thin | 0.4 | 208 | 0 | 2638 | 6321 |
+| live-01thin | 1.2 | 197 | 0 | 3989 | 7679 |
+| live-01thin | 2.731 | 194 | 0 | 5085 | 8245 |
+| live-02 | 0.4 | 603 | 0 | 2504 | 3402 |
+| live-02 | 1.2 | 589 | 0 | 4598 | 5809 |
+| live-02 | 2.731 | 576 | 0 | 5258 | 6725 |
+| live-03 | 0.4 | 84 | 0 | 1119 | 1954 |
+| live-03 | 1.2 | 82 | 0 | 3543 | 4246 |
+| live-03 | 2.731 | 81 | 0 | 5134 | 6658 |
+| live-04 | 0.4 | 5892 | 0 | 2380 | 3407 |
+| live-04 | 1.2 | 5816 | 0 | 3938 | 5269 |
+| live-04 | 2.731 | 5768 | 0 | 4921 | 6486 |
+| live-04partial | 0.4 | 2174 | 0 | 2166 | 3127 |
+| live-04partial | 1.2 | 2155 | 0 | 3930 | 5069 |
+| live-04partial | 2.731 | 2121 | 0 | 4475 | 5994 |
 
 The replay fill already prices this move: the paper adapter reads the curve after
 the drawn latency, so these figures need no constant of their own. They show how
@@ -78,9 +78,9 @@ much the latency assumption matters.
 - Datasets overlap: live-01thin samples live-01, live-04partial is a snapshot of
   live-04. They are not independent samples.
 - All recordings come from one afternoon (2026-11-23 UTC) on one public RPC.
-- Moves stay large after the implausible ticks are dropped. Fresh pump.fun curves do
-  move fast, but a mis-decoded event with a plausible-looking `S` would also show up
-  here. Treat the tails as an upper bound until P1-1 confirms the layout.
+- Mayhem-mode curves hold little virtual SOL, so one trade moves their price far
+  more than a standard curve's; they widen the tails. Fresh pump.fun curves also
+  move fast. Read the tails per curve mode before using them to size slippage.
 
 ## Data needed to calibrate
 

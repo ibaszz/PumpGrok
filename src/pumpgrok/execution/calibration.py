@@ -36,8 +36,9 @@ from pumpgrok.replay.clock import parse_ts_utc
 
 __all__ = ["HORIZONS_S", "CalibrationMeasure", "measure_calibration", "render_calibration"]
 
-#: pump.fun curves open with 30 SOL of virtual SOL reserve and a sell never takes the curve
-#: below it, so a smaller recorded ``S`` is a mis-decoded event (decode is ASSUMED, P1-1).
+#: A standard pump.fun curve opens with 30 SOL of virtual SOL reserve. Mayhem-mode curves
+#: run far below it (read off mainnet 2026-11-29, P1-1), so a smaller ``S`` is counted as a
+#: Mayhem-mode tick, not a decode error, and is still priced.
 INITIAL_VIRTUAL_SOL_LAMPORTS = 30_000_000_000
 
 #: Latency horizons from the current model: the clip floor, the lognormal median and the
@@ -67,7 +68,7 @@ class CalibrationMeasure:
     ticks: int
     mints: int
     priced_ticks: int
-    implausible_ticks: int
+    small_s_ticks: int
     whole_second_stamps: bool
     median_gap_s: float | None
     moves: tuple[MoveStats, ...]
@@ -81,9 +82,9 @@ def _rank(values: Sequence[int], q: float) -> int | None:
 
 
 def _price(event: dict[str, object]) -> int:
-    """Scaled price from plausible virtual reserves; 0 when missing or implausible."""
+    """Scaled price from the virtual reserves; 0 when either reserve is missing or zero."""
     sol, tokens = int(str(event.get("S") or 0)), int(str(event.get("T") or 0))
-    if sol < INITIAL_VIRTUAL_SOL_LAMPORTS or tokens <= 0:
+    if sol <= 0 or tokens <= 0:
         return 0
     return sol * PRICE_SCALE // tokens
 
@@ -140,7 +141,7 @@ def measure_calibration(dataset_dir: Path) -> CalibrationMeasure:
         ticks=len(events),
         mints=len({str(e.get("mint")) for e in events}),
         priced_ticks=priced,
-        implausible_ticks=sum(
+        small_s_ticks=sum(
             1 for e in events if 0 < int(str(e.get("S") or 0)) < INITIAL_VIRTUAL_SOL_LAMPORTS
         ),
         whole_second_stamps=whole,
@@ -165,24 +166,24 @@ def render_calibration(measures: Sequence[CalibrationMeasure]) -> str:
         "",
         "## Calibration datasets",
         "",
-        "| dataset | dataset_digest | ticks | mints | priced ticks | implausible S "
+        "| dataset | dataset_digest | ticks | mints | priced ticks | S below 30 SOL "
         "| whole-second stamps | median tick gap s |",
         "|---|---|---|---|---|---|---|---|",
     ]
     for m in measures:
         out.append(
             f"| {m.dataset} | `{m.digest}` | {m.ticks} | {m.mints} | {m.priced_ticks} "
-            f"| {m.implausible_ticks} "
+            f"| {m.small_s_ticks} "
             f"| {'yes' if m.whole_second_stamps else 'no'} | {_cell(m.median_gap_s)} |"
         )
     out += [
         "",
-        "Priced ticks carry a plausible virtual SOL reserve (at least the 30 SOL a curve",
-        "opens with) and a token reserve above zero. The rest give no price: `S = 0`, or an",
-        "implausible `S` below 30 SOL. A curve's virtual SOL reserve never drops below its",
-        "opening 30 SOL, so an implausible `S` means the log decode",
-        "(`tools/onchain/pump_events.py`, ASSUMED) misread that event. Many mints mix both",
-        "kinds of tick. Confirm the layout (P1-1) before trusting any recorded price.",
+        "Priced ticks carry a virtual SOL and token reserve above zero; `S = 0` gives no",
+        "price. `S below 30 SOL` counts Mayhem-mode curves: on 2026-11-29 their trade events",
+        "(`mayhem_mode = true`, fee 0 bps) and a mainnet curve account showed virtual SOL far",
+        "below the 30 SOL a standard curve opens with, with the same 279.9M-token gap between",
+        "virtual and real token reserves, so the decode is consistent (P1-1). These ticks are",
+        "priced. A mint can switch between modes within one recording.",
         "",
         "## Constants: measured vs current vs proposed",
         "",
@@ -232,9 +233,9 @@ def render_calibration(measures: Sequence[CalibrationMeasure]) -> str:
         "- Datasets overlap: live-01thin samples live-01, live-04partial is a snapshot of",
         "  live-04. They are not independent samples.",
         "- All recordings come from one afternoon (2026-11-23 UTC) on one public RPC.",
-        "- Moves stay large after the implausible ticks are dropped. Fresh pump.fun curves do",
-        "  move fast, but a mis-decoded event with a plausible-looking `S` would also show up",
-        "  here. Treat the tails as an upper bound until P1-1 confirms the layout.",
+        "- Mayhem-mode curves hold little virtual SOL, so one trade moves their price far",
+        "  more than a standard curve's; they widen the tails. Fresh pump.fun curves also",
+        "  move fast. Read the tails per curve mode before using them to size slippage.",
         "",
         "## Data needed to calibrate",
         "",
