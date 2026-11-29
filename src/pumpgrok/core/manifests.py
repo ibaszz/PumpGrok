@@ -23,6 +23,7 @@ import yaml
 from pydantic import ValidationError
 
 from pumpgrok.core.bot import BotManifest, ToolGrant
+from pumpgrok.core.side_effect import SideEffect
 
 EXPECTED_SEAT_IDS: tuple[str, ...] = (
     "bot-00-chief",
@@ -103,6 +104,40 @@ def load_bot_manifests(contracts_dir: Path) -> dict[str, BotManifest]:
     if extra:
         raise ValueError(f"unknown seat manifests (no silent skip): {extra}")
     return {sid: manifests[sid] for sid in EXPECTED_SEAT_IDS}
+
+
+#: STRATEGY_RESEARCHER (ROADMAP P2-6, DECISIONS D-016) is a read-only role hosted by
+#: an existing seat, not an eleventh seat: the desk stays ten seats (SEAT_RE allows
+#: bot-00..bot-09). Backtest and sensitivity results reach it offline through the
+#: ``pumpgrok backtest`` verb; no registry tool reads them yet.
+RESEARCH_HOST_SEAT = "bot-09-journal"
+STRATEGY_RESEARCHER_TOOLS: tuple[str, ...] = (
+    "desk.brief",
+    "desk.docs_search",
+    "desk.memory_recall",
+    "desk.ownership_resolve",
+    "exec.positions",
+    "portfolio.exposure",
+    "portfolio.ledger_read",
+    "portfolio.pnl",
+)
+
+
+def research_manifest(manifests: dict[str, BotManifest]) -> BotManifest:
+    """The host seat's manifest narrowed to the researcher's read-only grants.
+
+    Fails closed: every declared tool must be granted to the host at ``read``. The
+    result keeps the host id, so the registry audits calls as that seat.
+    """
+    host = manifests[RESEARCH_HOST_SEAT]
+    grants = {grant.name: grant for grant in host.allowed_tools}
+    kept: list[ToolGrant] = []
+    for name in STRATEGY_RESEARCHER_TOOLS:
+        grant = grants.get(name)
+        if grant is None or grant.side_effect is not SideEffect.READ:
+            raise ValueError(f"research role: {name} is not a read grant of {host.id}")
+        kept.append(grant)
+    return host.model_copy(update={"allowed_tools": kept, "writes_to_exchange": False})
 
 
 def effective_roster(contracts_dir: Path, seat_id: str) -> list[dict[str, Any]]:

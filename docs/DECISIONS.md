@@ -176,3 +176,21 @@ transport drops any message that is not a JSON object with a known `txType` and 
 subscribes only through the read-only allowlist. Compose runs the loop under the opt-in
 profile with a container-internal health port and no restart.
 Consequence: the live-data path can now be exercised end to end without any order path.
+
+## D-016 The strategy researcher is a read-only role, not an eleventh seat
+
+Context: P2-6 asked for a STRATEGY_RESEARCHER seat with a read-only roster. The desk is
+ten seats by construction: `SEAT_RE` and `BotManifest.id` allow only `bot-00` to `bot-09`,
+the manifest loader refuses any seat outside `EXPECTED_SEAT_IDS`, and the supervisor,
+event cycles, prompt assembly and gates all count ten.
+Decision: the researcher is a role hosted by `bot-09-journal` (post-trade review already
+lives there). `core/manifests.py` declares `STRATEGY_RESEARCHER_TOOLS`, eight read tools
+(ledger, PnL, exposure, positions, brief, docs, memory recall, ownership), and
+`research_manifest` narrows the journal manifest to exactly those grants. It fails closed
+if any declared tool is not a `read` grant of the host. The registry then refuses every
+write, exec and alert tool for the role. No roster contract, prompt or seat count changes.
+Backtest and sensitivity results reach the role offline through `pumpgrok backtest` (and
+`--sensitivity`). No registry tool reads them yet: adding one moves the 37-tool catalog
+pins, the journal roster contract and the assembled prompts, so it is its own change.
+Consequence: research access is test-enforced read-only. It runs as the journal seat
+identity, so audits show `bot-09-journal`. No supervisor loop calls it yet.
