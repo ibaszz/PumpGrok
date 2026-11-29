@@ -1,0 +1,40 @@
+change_id: p2-3-disagreement-note
+proposed_by: bot-00-chief
+surface: contracts/events/journal_note.schema.json
+breaking: false
+version: "1.5.0"
+previous_version: "1.4.0"
+summary: >-
+  Additive NoteKind value "disagreement" on JournalNote: written once per new
+  agent signal (engine/report.py record_signal) whose recommendation differs from
+  an earlier signal on the same subject. The text names each signal id, agent and
+  recommendation; refs are the subject and the signal ids (ROADMAP P2-3).
+reversibility: two-way
+files:
+- src/pumpgrok/ledger/events.py
+- contracts/events/journal_note.schema.json
+rationale: >-
+  Agent conflicts become ledger evidence instead of being lost when the verdict
+  takes the lowest recommendation. An added enum value leaves every existing row
+  valid and no reader changes; readers that filter by note_kind ignore it. The
+  idempotency key derives from the new signal id, so a repeated signal never
+  writes a second note. Schema regenerated with scripts/generate-event-schemas.py.
+  Replay pins are unchanged: replay records one engine signal per mint, all
+  RESEARCH, so no disagreement note is written there.
+pending_acks:
+- bot-00-chief
+- bot-01-scout
+- bot-02-risk
+- bot-03-whale
+- bot-04-sniper
+- bot-05-rug
+- bot-06-exit
+- bot-07-shill
+- bot-08-signal
+- bot-09-journal
+acknowledgements: []
+ack_note: >-
+  Non-breaking additive enum value; consumer acknowledgements are informational
+  and PENDING. No consumer rejection is outstanding.
+semantic_changes: []
+migration_note: ""

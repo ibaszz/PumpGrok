@@ -176,3 +176,17 @@ transport drops any message that is not a JSON object with a known `txType` and 
 subscribes only through the read-only allowlist. Compose runs the loop under the opt-in
 profile with a container-internal health port and no restart.
 Consequence: the live-data path can now be exercised end to end without any order path.
+
+## D-016 Stored signals lower the verdict; conflicts are recorded, not resolved
+
+Context: P1-3 / P2-3. `research_verdict` accepted agent recommendations but nothing fed it
+the stored signals, and two agents disagreeing left no trace.
+Decision: `risk.check_limits` passes every stored signal on the mint
+(`signal_recommendations`) to `research_verdict`, which keeps the lowest and can never raise
+the deterministic verdict. A stored signal that does not parse as an `AgentReport` raises
+`MalformedSignal`: skipping it could drop a REJECT. A new signal whose recommendation differs
+from an earlier one on the same subject appends one `JournalNote` with the new
+`note_kind = disagreement` (key derived from the new signal id), naming every side. The desk
+does not resolve the conflict; the lowest recommendation already governs the verdict.
+Consequence: agent input reaches the verdict read path only; `RiskEngine.check` and the paper
+fill path are unchanged. Seat and LLM agents still do not emit reports.

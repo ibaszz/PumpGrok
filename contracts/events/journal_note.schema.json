@@ -12,7 +12,8 @@
         "safety_report",
         "review",
         "ticket",
-        "note"
+        "note",
+        "disagreement"
       ],
       "title": "NoteKind",
       "type": "string"
