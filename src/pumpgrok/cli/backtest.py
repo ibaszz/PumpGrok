@@ -18,6 +18,7 @@ from pumpgrok.backtest.candidate import param_set_mapping
 from pumpgrok.backtest.evaluate import CandidateParams, evaluated_settings_hash
 from pumpgrok.backtest.harness import HarnessResult, run_search
 from pumpgrok.backtest.manifest import RunManifest, build_manifest, param_set_hash
+from pumpgrok.backtest.metrics_v2 import bootstrap_mean_ci
 from pumpgrok.backtest.report import build_report
 from pumpgrok.backtest.report import render as render_backtest
 from pumpgrok.backtest.sensitivity import render_sensitivity, sensitivity_report
@@ -44,6 +45,7 @@ from pumpgrok.execution.fees import BASE_FEE_LAMPORTS, VENUE_FEE_BPS, FeeModel
 from pumpgrok.replay.fixtures import FixtureDataset, event_epoch, load_dataset
 from pumpgrok.replay.import_data import import_ticks
 from pumpgrok.replay.rebuild_ticks import rebuild_ticks
+from pumpgrok.replay.rng import make_rng
 from pumpgrok.replay.trim import trim_dataset
 from pumpgrok.risk.limits import EngineLimits
 from pumpgrok.upgrade.space import load_declared_space
@@ -308,6 +310,8 @@ def _emit_report(plan: _Plan, harness_result: HarnessResult, settled: _Settled) 
         elapsed_days=outcome.elapsed_days,
         paper_metrics=gate.paper_metrics,
         divergence_reasons=gate.divergence_reasons,
+        lab_metrics=outcome.window_lab,
+        mean_step_ci=bootstrap_mean_ci(outcome.window_steps, rng=make_rng(plan.seed)),
     )
     # Refused attempts paid fees that the cash curve already deducts, so the
     # realized fee total adds them to the fills' venue and network costs.

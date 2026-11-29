@@ -16,6 +16,7 @@ from typing import Any
 from pumpgrok.backtest.equity import equity_lamports
 from pumpgrok.backtest.evaluate import fold_windows
 from pumpgrok.backtest.metrics import MetricsContext, MetricsReport, summarize
+from pumpgrok.backtest.metrics_v2 import MetricsV2Report, summarize_v2
 from pumpgrok.backtest.results import SharedResult
 from pumpgrok.backtest.split import HoldoutSplit
 from pumpgrok.config.settings import ConfigError
@@ -251,6 +252,32 @@ def _window_metrics(
     return replace(report, total_return=total_return, max_drawdown=max_drawdown)
 
 
+def _window_lab(
+    fills: Sequence[Fill],
+    *,
+    genesis: LedgerState,
+    rows: Sequence[Mapping[str, Any]],
+    elapsed_days: Decimal,
+) -> tuple[MetricsV2Report, tuple[int, ...]]:
+    """Strategy-lab metrics (P2-4) and the per-fill equity steps, on the summarize curve.
+
+    Same opening equity and per-fill curve as ``_window_metrics``; the steps feed the
+    seeded mean-step interval in the report.
+    """
+    opening = _equity_path(genesis, rows)[0]
+    curve = _window_curve(genesis, rows)
+    lab = summarize_v2(
+        fills,
+        MetricsContext(
+            initial_equity_lamports=opening,
+            equity_curve_lamports=curve,
+            elapsed_days=elapsed_days,
+        ),
+    )
+    steps = tuple(now - before for now, before in zip(curve, (opening, *curve), strict=False))
+    return lab, steps
+
+
 def _last_row_stamp(rows: Sequence[Mapping[str, Any]]) -> float:
     """Latest stamp over every row of the holdout ledger, settling orders included.
 
@@ -279,6 +306,8 @@ class _HoldoutOutcome:
     fills: list[Fill]
     latencies: list[Decimal]
     window_metrics: MetricsReport
+    window_lab: MetricsV2Report
+    window_steps: tuple[int, ...]
     backtest_result: SharedResult
     elapsed_days: Decimal
     data_start_utc: str
@@ -343,6 +372,7 @@ def _evaluate_holdout(
     window_start_utc, first_stamp, last_stamp = _window_span(events, cutoff)
     elapsed_days = _elapsed_days(first_stamp, last_stamp)
     window_metrics = _window_metrics(fills, genesis=genesis, rows=rows, elapsed_days=elapsed_days)
+    lab = _window_lab(fills, genesis=genesis, rows=rows, elapsed_days=elapsed_days)
     backtest_result = SharedResult.from_fills(
         run_id=run_id,
         dataset=spec.name,
@@ -355,6 +385,8 @@ def _evaluate_holdout(
         fills=fills,
         latencies=latencies,
         window_metrics=window_metrics,
+        window_lab=lab[0],
+        window_steps=lab[1],
         backtest_result=backtest_result,
         elapsed_days=elapsed_days,
         data_start_utc=str(events[0]["ts_utc"]),

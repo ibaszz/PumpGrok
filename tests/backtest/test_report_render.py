@@ -12,6 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from pumpgrok.backtest.metrics import MetricsContext, MetricsReport, summarize
+from pumpgrok.backtest.metrics_v2 import summarize_v2
 from pumpgrok.backtest.report import build_report, render
 from pumpgrok.core.adapter import Fill, FillStatus
 
@@ -121,7 +122,10 @@ def test_rerenders_are_byte_identical() -> None:
 def test_zero_trade_report_is_honest() -> None:
     """Zero trades render ratios as not-applicable with real window identity."""
     text = render(build_report(**_kwargs(fills=[], metrics=_metrics([]))))
-    assert text.count("not-applicable") == 4
+    metrics_part = text.split("## Strategy lab")[0]
+    assert metrics_part.count("not-applicable") == 4
+    # P2-4: every strategy-lab figure needs fills, so all eight are not-applicable too.
+    assert text.count("not-applicable") == 12
     assert "total_return: not-applicable" in text
     assert "max_drawdown: not-applicable" in text
     assert "sharpe_ratio: not-applicable" in text
@@ -148,7 +152,32 @@ def test_filled_report_totals_come_from_fills() -> None:
     assert "trade_count: 2" in text
     assert "exposure_lamports: 2000" in text
     assert "turnover_lamports: 3000" in text
-    assert "not-applicable" not in text
+    assert "not-applicable" not in text.split("## Strategy lab")[0]
+
+
+def test_strategy_lab_section_renders_v2_figures_and_interval() -> None:
+    """P2-4: gross win/loss ratio, mean step and its interval come from the lab metrics."""
+    fills = [_fill(1, 1_000), _fill(2, 2_000), _fill(3, 1_500)]
+    ctx = MetricsContext(
+        initial_equity_lamports=10_000,
+        equity_curve_lamports=(10_300, 10_200, 10_500),
+        elapsed_days=Decimal("1"),
+    )
+    lab = summarize_v2(fills, ctx)
+    text = render(
+        build_report(
+            **_kwargs(fills=fills, metrics=_metrics(fills)),
+            lab_metrics=lab,
+            mean_step_ci=(Decimal("-100"), Decimal("300")),
+        )
+    )
+    assert "gross_win_loss_ratio: 6\n" in text
+    assert "mean_step_lamports: " + format(lab.expectancy_lamports, "f") in text
+    assert "avg_win_lamports: 300\n" in text
+    assert "avg_loss_lamports: 100\n" in text
+    assert "mean_step_ci95_low_lamports: -100\n" in text
+    assert "mean_step_ci95_high_lamports: 300\n" in text
+    assert "sortino_ratio: not-applicable" in text  # under seven elapsed days
 
 
 def test_forbidden_forecast_words_absent() -> None:

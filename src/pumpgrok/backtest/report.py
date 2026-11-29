@@ -23,6 +23,7 @@ from decimal import Decimal
 
 from pumpgrok.backtest.divergence import DivergenceVerdict
 from pumpgrok.backtest.metrics import ANNUALIZATION_DAYS_PER_YEAR, MetricsReport
+from pumpgrok.backtest.metrics_v2 import ANNUALIZATION_MIN_DAYS, MetricsV2Report
 from pumpgrok.core.adapter import Fill
 
 __all__ = [
@@ -100,6 +101,16 @@ class BacktestReport:
     paper_sharpe_ratio: Decimal | None = None
     paper_trade_count: int | None = None
     divergence_reasons: tuple[str, ...] = ()
+    # P2-4 strategy-lab figures on the same holdout fills; None renders not-applicable.
+    # gross_win_loss_ratio is metrics_v2 profit_factor; mean_step is its expectancy.
+    gross_win_loss_ratio: Decimal | None = None
+    mean_step_lamports: Decimal | None = None
+    mean_step_ci_low_lamports: Decimal | None = None
+    mean_step_ci_high_lamports: Decimal | None = None
+    avg_win_lamports: Decimal | None = None
+    avg_loss_lamports: Decimal | None = None
+    median_step_return: Decimal | None = None
+    sortino_ratio: Decimal | None = None
 
 
 def build_report(
@@ -133,6 +144,8 @@ def build_report(
     elapsed_days: Decimal,
     paper_metrics: MetricsReport | None = None,
     divergence_reasons: Sequence[str] = (),
+    lab_metrics: MetricsV2Report | None = None,
+    mean_step_ci: tuple[Decimal, Decimal] | None = None,
 ) -> BacktestReport:
     """Assemble one report from holdout fills and their window summary.
 
@@ -207,6 +220,14 @@ def build_report(
         paper_sharpe_ratio=paper_sharpe,
         paper_trade_count=paper_trades,
         divergence_reasons=tuple(divergence_reasons),
+        gross_win_loss_ratio=lab_metrics.profit_factor if lab_metrics else None,
+        mean_step_lamports=lab_metrics.expectancy_lamports if lab_metrics else None,
+        mean_step_ci_low_lamports=mean_step_ci[0] if mean_step_ci else None,
+        mean_step_ci_high_lamports=mean_step_ci[1] if mean_step_ci else None,
+        avg_win_lamports=lab_metrics.avg_win_lamports if lab_metrics else None,
+        avg_loss_lamports=lab_metrics.avg_loss_lamports if lab_metrics else None,
+        median_step_return=lab_metrics.median_return if lab_metrics else None,
+        sortino_ratio=lab_metrics.sortino_ratio if lab_metrics else None,
     )
 
 
@@ -313,6 +334,25 @@ def render(report: BacktestReport) -> str:
     parts.append(
         "note: sharpe-style ratio annualizes with ANNUALIZATION_DAYS_PER_YEAR; "
         "crypto markets trade 24/7 with no close days\n"
+    )
+    lab_rows = sorted(
+        {
+            "avg_loss_lamports": _decimal(report.avg_loss_lamports),
+            "avg_win_lamports": _decimal(report.avg_win_lamports),
+            "gross_win_loss_ratio": _decimal(report.gross_win_loss_ratio),
+            "mean_step_ci95_high_lamports": _decimal(report.mean_step_ci_high_lamports),
+            "mean_step_ci95_low_lamports": _decimal(report.mean_step_ci_low_lamports),
+            "mean_step_lamports": _decimal(report.mean_step_lamports),
+            "median_step_return": _decimal(report.median_step_return),
+            "sortino_ratio": _decimal(report.sortino_ratio),
+        }.items()
+    )
+    parts.append("## Strategy lab\n")
+    parts.extend(f"{key}: {value}\n" for key, value in lab_rows)
+    parts.append(
+        "note: per-fill equity steps of the holdout window; the mean_step interval is a "
+        "seeded percentile bootstrap (run seed, 1000 resamples) of the realized steps; "
+        f"sortino needs at least {ANNUALIZATION_MIN_DAYS} elapsed days; not a forecast\n"
     )
     parts.append("## Slippage\n")
     parts.append(f"realized_slippage_bps_total: {report.realized_slippage_bps_total}\n")

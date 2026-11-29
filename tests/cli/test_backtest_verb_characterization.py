@@ -56,6 +56,16 @@ win_rate: not-applicable
 note: BT-05 window metrics from holdout fills in ledger order; inputs are the holdout fills, the cash-delta equity curve from recorded fills, and the window span in days
 note: assumptions are fees already reflected in the curve, marks invisible between fills, fills spread evenly for annualization, and a zero baseline rate
 note: sharpe-style ratio annualizes with ANNUALIZATION_DAYS_PER_YEAR; crypto markets trade 24/7 with no close days
+## Strategy lab
+avg_loss_lamports: not-applicable
+avg_win_lamports: not-applicable
+gross_win_loss_ratio: not-applicable
+mean_step_ci95_high_lamports: not-applicable
+mean_step_ci95_low_lamports: not-applicable
+mean_step_lamports: not-applicable
+median_step_return: not-applicable
+sortino_ratio: not-applicable
+note: per-fill equity steps of the holdout window; the mean_step interval is a seeded percentile bootstrap (run seed, 1000 resamples) of the realized steps; sortino needs at least 7 elapsed days; not a forecast
 ## Slippage
 realized_slippage_bps_total: 0
 note: sum of realised_slippage_bps over holdout fills in ledger order
