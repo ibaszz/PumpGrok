@@ -85,6 +85,7 @@ if TYPE_CHECKING:
 
 
 __all__ = [
+    "build_notifier",
     "build_operator_registry",
     "build_registry",
     "ensure_paper_genesis",
@@ -223,6 +224,22 @@ def _register_ledger_and_risk(
     reg.register(build_render_report_tool(store, clock, data_dir / "reports"))
 
 
+def build_notifier(
+    settings: Settings, *, client: httpx.AsyncClient, clock: Clock, data_dir: Path
+) -> HttpxNotifier:
+    """The desk notifier from ``settings.notify``; masks the Telegram token in HTTP logs."""
+    _install_telegram_path_filter()
+    return HttpxNotifier(
+        telegram=TelegramSender(client),
+        webhook=WebhookSender(client, clock),
+        allowlist=tuple(settings.notify.allowlist),
+        clock=clock,
+        alert_file=data_dir / "alerts.jsonl",
+        muted_kinds=tuple(settings.notify.muted_kinds),
+        cooldown_s=dict(settings.notify.cooldown_s),
+    )
+
+
 def _register_desk(
     reg: ToolRegistry,
     *,
@@ -235,16 +252,7 @@ def _register_desk(
     client: httpx.AsyncClient,
 ) -> None:
     """Alert, brief, docs, memory, ownership, receipt, event and doctor tools."""
-    _install_telegram_path_filter()
-    notifier = HttpxNotifier(
-        telegram=TelegramSender(client),
-        webhook=WebhookSender(client, clock),
-        allowlist=tuple(settings.notify.allowlist),
-        clock=clock,
-        alert_file=data_dir / "alerts.jsonl",
-        muted_kinds=tuple(settings.notify.muted_kinds),
-        cooldown_s=dict(settings.notify.cooldown_s),
-    )
+    notifier = build_notifier(settings, client=client, clock=clock, data_dir=data_dir)
     reg.register(build_alert_tool(notifier, clock))
     reg.register(build_brief_tool(store, bank, clock, None, "paper"))
     reg.register(build_docs_search_tool(repo_root, clock))

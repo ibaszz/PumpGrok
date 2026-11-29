@@ -35,6 +35,7 @@ All notable changes to PumpGrok are recorded here. The format follows Keep a Cha
 
 ### Added
 
+- Report summary (P3-2, `src/pumpgrok/cli/verbs_ops.py`): `pumpgrok report --daily|--weekly --notify` also sends the rendered report through the desk notifier (kind `report`, one key per period, cut to 4000 characters for Telegram); exits 1 and names the sink when a delivery fails. Schedule it from cron; there is no in-process scheduler.
 - Notification policy (P3-2, `src/pumpgrok/tools/notify/notifier.py`): every alert text starts with `[PAPER] `; `PUMPGROK_NOTIFY__MUTED_KINDS` and `PUMPGROK_NOTIFY__COOLDOWN_S` (per kind, seconds, per ticket) skip network sinks only, never stdout or the alert file; `critical` alerts ignore both; unknown kinds fail at startup. PRE-v4 settings digest for `notify` re-pinned.
 - `pumpgrok backtest --fixture <dataset> --sensitivity <folds>` (P2-4, `src/pumpgrok/backtest/sensitivity.py`): desk defaults plus every declared candidate from `config/upgrade_space.toml` replayed on each walk-forward fold (holdout never used); prints per-set min / median / max / spread / positive folds and the parameter spread. Invents no parameter values.
 - Strategy-lab metrics (P2-4, `src/pumpgrok/backtest/metrics_v2.py`): `expectancy_lamports`, `avg_win_lamports`, `avg_loss_lamports`, `median_return`, `sortino_ratio` on `MetricsV2Report` (None when undefined), and `bootstrap_mean_ci` (seeded percentile bootstrap). Not yet shown in backtest reports.

@@ -90,6 +90,11 @@ per-kind cooldown in seconds, `PUMPGROK_NOTIFY__COOLDOWN_S` (for example
 `{"rug_flag": 600}`, counted per ticket). `critical` alerts ignore both, and an unknown kind
 stops startup.
 
+Daily summary: schedule `uv run pumpgrok report --daily --notify` from cron (for example
+`55 23 * * *` with the cron clock in UTC; `--day` defaults to today UTC). It prints the report,
+sends it as one `report` alert, and exits 1 naming any sink that failed. Muting `report`
+keeps it local.
+
 ## 4. Backup and restore
 
 - Backup: `uv run pumpgrok ledger backup` (in compose:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -15,6 +16,8 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
+
+import httpx
 
 from pumpgrok.cli.codes import EXIT_CONFIG, EXIT_OK
 from pumpgrok.cli.errors import UsageError, _not_implemented, _say
@@ -37,11 +40,12 @@ from pumpgrok.doctor import doctor_report
 from pumpgrok.ledger.paths import PAPER_LEDGER_PATH
 from pumpgrok.ledger.store import LedgerStore
 from pumpgrok.onboarding.doctor_report import doctor_records, failing_records
+from pumpgrok.replay.clock import WallClock
 from pumpgrok.reporting.daily import DailyReport
 from pumpgrok.reporting.render import render_daily, render_weekly
 from pumpgrok.reporting.weekly import WeeklyReport
 from pumpgrok.supervisor.scheduler import run_once_replay
-from pumpgrok.tools import ensure_paper_genesis
+from pumpgrok.tools import build_notifier, ensure_paper_genesis
 
 log = logging.getLogger("pumpgrok.cli")
 
@@ -202,16 +206,19 @@ def _report_verb(args: argparse.Namespace, settings: Settings) -> int:
     """Emit the daily or weekly ASCII paper report to stdout (PAPER-006).
 
     Reads the ledger read-only: the path is guarded and sqlite opens it with
-    ``mode=ro``, so reporting never creates ``var/`` files.
+    ``mode=ro``, so reporting never creates ``var/`` files. ``--notify`` is the one
+    exception: the alert sink appends to ``var/desk/alerts.jsonl``.
     """
     ledger = Path.cwd() / PAPER_LEDGER_PATH
     mode = settings.effective_mode
     if args.daily:
         day = _report_date(args.day, "--day")
         body = render_daily(DailyReport.build(ledger, day, mode=mode))
+        period = f"daily-{day}"
     else:
         week = _report_date(args.week, "--week")
         body = render_weekly(WeeklyReport.build(ledger, week, mode=mode, root=Path.cwd(), now=week))
+        period = f"weekly-{week}"
     if args.out:
         target = Path(str(args.out))
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -219,7 +226,40 @@ def _report_verb(args: argparse.Namespace, settings: Settings) -> int:
         tmp.write_text(body, encoding="utf-8")
         os.replace(tmp, target)
     _say(sys.stdout, body.rstrip("\n"))
+    if getattr(args, "notify", False):
+        return _notify_report(settings, body, period)
     return EXIT_OK
+
+
+#: Telegram caps a message at 4096 characters; leave room for the [PAPER] prefix.
+REPORT_NOTIFY_MAX_CHARS = 4000
+
+
+def _notify_report(settings: Settings, body: str, period: str) -> int:
+    """P3-2 summary: send the rendered report once per period; exit 1 if a sink failed.
+
+    Schedule it from the operator's cron (``pumpgrok report --daily --notify``). The
+    idempotency key is the period, so a re-run inside one process never double-sends.
+    """
+    text = body.rstrip("\n")
+    if len(text) > REPORT_NOTIFY_MAX_CHARS:
+        cut = "\n... (truncated; full report via report --out)"
+        text = text[: REPORT_NOTIFY_MAX_CHARS - len(cut)] + cut
+
+    async def send() -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            notifier = build_notifier(
+                settings, client=client, clock=WallClock(), data_dir=Path("var") / "desk"
+            )
+            return await notifier.send(
+                severity="info", kind="report", text=text, idempotency_key=f"report-{period}"
+            )
+
+    outcome = asyncio.run(send())
+    failed = [row for row in outcome["delivered"] if not row["ok"]]
+    for row in failed:
+        _say(sys.stderr, f"report notify: {row['sink']} failed: {row['error']}")
+    return EXIT_CONFIG if failed else EXIT_OK
 
 
 def _verify_verb(args: argparse.Namespace, settings: Settings) -> int:

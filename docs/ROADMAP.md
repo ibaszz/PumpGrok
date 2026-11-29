@@ -45,7 +45,7 @@ yes before implementation.
 | ID | Item | Size | Depends on |
 |----|------|------|------------|
 | P3-1 | Read-only research dashboard served by desk-gateway behind the existing bearer auth: overview, candidates, positions, journal, system health. Server-rendered, no external assets, every number labeled SIMULATED and stamped with freshness. Reuse `console.py` primitives | L | P1-2, P1-4 |
-| P3-2 | **Partly done, 2026-11-29.** Every alert is prefixed `[PAPER]`; `notify.muted_kinds` and per-kind `notify.cooldown_s` gate the network sinks only (stdout and the alert file always record); `critical` ignores both; unknown kinds refused at build. Open: daily summary (needs a scheduled job) | M | none |
+| P3-2 | **Done, 2026-11-29.** Every alert is prefixed `[PAPER]`; `notify.muted_kinds` and per-kind `notify.cooldown_s` gate the network sinks only (stdout and the alert file always record); `critical` ignores both; unknown kinds refused at build. Daily and weekly summary: `report --daily --notify` from the operator's cron (no in-process scheduler) | M | none |
 | P3-3 | Wallet and strategy-lab screens | M | P2-1, P2-4 |
 
 ## P4: optional integrations
