@@ -194,3 +194,18 @@ Backtest and sensitivity results reach the role offline through `pumpgrok backte
 pins, the journal roster contract and the assembled prompts, so it is its own change.
 Consequence: research access is test-enforced read-only. It runs as the journal seat
 identity, so audits show `bot-09-journal`. No supervisor loop calls it yet.
+
+## D-017 Wallet intelligence is pure analysis over fetched swaps
+
+Context: P2-1. Wallet quality needs per-wallet history, but decoding swaps from RPC is
+network-bound and not yet probed, and fetched history windows are partial.
+Decision: `wallets/intel.py` takes a validated `WalletHistory` (base58 signature and mint
+patterns, non-negative lamports, positive units, unique signatures) and does no I/O. PnL
+is FIFO per mint in integer lamports; a sell beyond the buys seen in the window is counted
+as unmatched and lowers completeness instead of being guessed. Trades stamped more than
+60 s after the injected clock are refused. Below 5 closed positions the status is
+`insufficient_history` and the score is None. `confidence` is completeness times
+min(1, closed / 20); completeness is halved when the fetch was truncated. The score is a
+heuristic over realized history (half win rate, half clamped return on closed cost).
+Consequence: the analysis is testable offline and deterministic; the RPC adapter and a
+WHALE read tool are separate follow-ups and need a live probe of the swap decoding.
