@@ -33,6 +33,11 @@ All notable changes to PumpGrok are recorded here. The format follows Keep a Cha
 
 ## [Unreleased] - Audit increment (P0 fixes, P0-2b, P1-2, P1-3, P1-4, P1-4b, P1-5, P2-3 partial)
 
+### Fixed
+
+- Replay sniper places one order per cycle (`src/pumpgrok/supervisor/scheduler/orders.py`): on dense live recordings (live-01, live-04) placing every due BUY in one cycle summed simulated confirm latencies past the 30 s cycle timeout and crashed `backtest`. Later BUYs now go in the following cycles, priced at their own later tick. Existing pins unchanged.
+- `tests/fixtures/replay/live-02/manifest.json` sealed after the fact (the recorder stopped before writing it), so live-02 loads; its calibration digest in `docs/CALIBRATION.md` moved with it.
+
 ### Added
 
 - Strategy researcher role (P2-6, `src/pumpgrok/core/manifests.py`, D-016): `research_manifest` narrows `bot-09-journal` to the eight read tools in `STRATEGY_RESEARCHER_TOOLS`; it raises if any is not a read grant. The desk stays ten seats; no roster contract or prompt changes.

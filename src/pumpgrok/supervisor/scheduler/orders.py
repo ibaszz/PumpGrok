@@ -75,6 +75,9 @@ async def _place_candidates(trading: _ReplayTrading) -> dict[str, Any]:
                 decision_id=decision_id,
             )
         )
+        # One order per cycle: each order waits out its simulated latency (up to 20 s), so
+        # placing every due BUY in one cycle overran the 30 s cycle timeout on dense data.
+        break
     return {"orders": len(trading.attempts)}
 
 

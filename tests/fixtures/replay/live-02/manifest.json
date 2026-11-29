@@ -1,0 +1,13 @@
+{
+  "dataset": "live-02",
+  "recorded_from_utc": "2026-11-23T15:26:28.000000Z",
+  "recorded_to_utc": "2026-11-23T15:27:39.000001Z",
+  "seed_hint": 20260101,
+  "sources": {
+    "rpc-logs": "wss://api.mainnet-beta.solana.com"
+  },
+  "sha256": {
+    "events.jsonl": "ab981662d996b26038f3e949c7d1049a1f7daf6e4495cd0993b5e4f70e2a84c2"
+  },
+  "notes": "Sealed after the fact: the recorder stopped before writing a manifest. 40 mints, 889 ticks. Sources assumed rpc-logs only (no creators/migrations files), as in live-03."
+}

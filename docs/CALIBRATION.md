@@ -11,7 +11,7 @@ was changed.
 |---|---|---|---|---|---|---|---|
 | live-01 | `1f42c71658a2f588b727f234bb91885bbe1969e1c61b4feb7fe8986729f8ae0f` | 2425 | 40 | 1126 | 879 | yes | 0.0 |
 | live-01thin | `4c8045fa5ce6d1ee5a02bc2c927ae6c3be70c76ba9f5153ae77168c796355e51` | 330 | 40 | 187 | 75 | yes | 1.0 |
-| live-02 | `640a9eec9748d4fc1f8489277fdc7f4d77083eefc6692f93e8528578e90db6e2` | 889 | 40 | 309 | 364 | yes | 0.0 |
+| live-02 | `6a7879e1fdabf245c6b5c7f82c17d5be925ba8774caa683c651bda0c75b77abd` | 889 | 40 | 309 | 364 | yes | 0.0 |
 | live-03 | `9f69f02c2558eb0bb06e4ddf1dbf1c2ffbbad8cdce632d3cdcd3ddc663e10202` | 193 | 6 | 69 | 22 | yes | 1.0 |
 | live-04 | `b034e15eb40338939fdd253d17a3b03f553584915cda1fe4d80fab28b056f3ee` | 7599 | 123 | 3592 | 2455 | yes | 0.0 |
 | live-04partial | `3b515d28ef90a9b99f09cdb6e3f567ac608b3fb6cafe58c73d3c968ecdd5c7ae` | 3584 | 60 | 1022 | 1231 | yes | 0.0 |
