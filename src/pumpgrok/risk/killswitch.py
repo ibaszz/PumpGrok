@@ -446,7 +446,8 @@ class KillSwitch:
     def _latest_set(self) -> dict[str, Any] | None:
         assert self._store is not None
         latest: dict[str, Any] | None = None
-        for event in self._store.read(limit=None):
+        rows = self._store.read(types=("KillSwitchSet", "KillSwitchCleared"), limit=None)
+        for event in rows:
             if event["type"] == "KillSwitchSet":
                 payload = event.get("payload")
                 if isinstance(payload, dict):

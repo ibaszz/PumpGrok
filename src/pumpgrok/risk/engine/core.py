@@ -195,7 +195,7 @@ class RiskEngine(_EngineSteps):
         if not self._scan_kill_verdicts:
             return set()
         killed: set[str] = set()
-        for event in self._store.read(limit=None):
+        for event in self._store.read(types=("JournalNote",), limit=None):
             if event["type"] != "JournalNote":
                 continue
             payload = event["payload"]
@@ -211,7 +211,7 @@ class RiskEngine(_EngineSteps):
     def _approvals(self) -> dict[str, ApprovalRecord]:
         """Latest unconsumed approvals by id, rebuilt from ``ApprovalRecorded`` rows."""
         latest: dict[str, dict[str, Any]] = {}
-        for event in self._store.read(limit=None):
+        for event in self._store.read(types=("ApprovalRecorded",), limit=None):
             if event["type"] != "ApprovalRecorded":
                 continue
             payload = event["payload"]
@@ -716,7 +716,7 @@ class RiskEngine(_EngineSteps):
         pos = state.positions.get(mint)
         if pos is not None and pos.creator:
             return str(pos.creator)
-        for event in self._store.read(limit=None):
+        for event in self._store.read(types=("PositionOpened",), limit=None):
             if event["type"] != "PositionOpened":
                 continue
             payload = event["payload"]

@@ -110,7 +110,7 @@ def _fill_payload_for(
     if store is None:
         return None
     match: Mapping[str, Any] | None = None
-    for row in store.read(limit=None):
+    for row in store.read(types=("FillRecorded",), limit=None):
         if row.get("type") != "FillRecorded":
             continue
         payload = row.get("payload")

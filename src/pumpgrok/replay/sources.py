@@ -9,6 +9,7 @@ virtual clock, so a fill and its risk check price from recorded reserves only.
 
 from __future__ import annotations
 
+import bisect
 from collections.abc import Iterator
 from typing import Any
 
@@ -51,18 +52,28 @@ class FixtureCurveSource:
 
     def __init__(self, dataset: FixtureDataset, clock: Clock) -> None:
         self._clock = clock
-        self._ticks = [
-            (event_epoch(event), event) for event in dataset.events if _has_reserves(event)
-        ]
+        # Per-mint ticks in dataset order (already ts-sorted), searched by bisect.
+        self._by_mint: dict[str, _Series] = {}
+        self._open_by_mint: dict[str, _Series] = {}
+        for event in dataset.events:
+            if not _has_reserves(event):
+                continue
+            stamp, mint = event_epoch(event), event.get("mint")
+            _append(self._by_mint, mint, stamp, event)
+            if not event.get("complete", False):
+                _append(self._open_by_mint, mint, stamp, event)
+
+    def _at_or_before(
+        self, index: dict[str, _Series], mint: str
+    ) -> tuple[float, dict[str, Any]] | None:
+        series = index.get(mint)
+        if series is None:
+            return None
+        i = bisect.bisect_right(series[0], self._clock.now())
+        return None if i == 0 else (series[0][i - 1], series[1][i - 1])
 
     def _latest(self, mint: str) -> CurveSnapshot | None:
-        now = self._clock.now()
-        best: tuple[float, dict[str, Any]] | None = None
-        for stamp, event in self._ticks:
-            if stamp > now:
-                break
-            if event.get("mint") == mint:
-                best = (stamp, event)
+        best = self._at_or_before(self._by_mint, mint)
         if best is None:
             return None
         stamp, event = best
@@ -92,16 +103,20 @@ class FixtureCurveSource:
         A graduated position closes at these reserves, the last price before the curve
         completed (``close_on_graduation``). None when no open tick exists yet.
         """
-        now = self._clock.now()
-        best: dict[str, Any] | None = None
-        for stamp, event in self._ticks:
-            if stamp > now:
-                break
-            if event.get("mint") == mint and not event.get("complete", False):
-                best = event
+        best = self._at_or_before(self._open_by_mint, mint)
         if best is None:
             return None
-        return int(best["S"]), int(best["T"])
+        return int(best[1]["S"]), int(best[1]["T"])
+
+
+#: Parallel (stamps, events) lists for one mint.
+_Series = tuple[list[float], list[dict[str, Any]]]
+
+
+def _append(index: dict[str, _Series], mint: Any, stamp: float, event: dict[str, Any]) -> None:
+    stamps, events = index.setdefault(mint, ([], []))
+    stamps.append(stamp)
+    events.append(event)
 
 
 def _has_reserves(event: dict[str, Any]) -> bool:

@@ -400,7 +400,7 @@ class BreakerSet:
         open/half-open lifecycle aligns with tripped-without-reset rows.
         """
         open_since: dict[str, float] = {}
-        for event in self._store.read(limit=None):
+        for event in self._store.read(types=("BreakerTripped", "BreakerReset"), limit=None):
             payload = event.get("payload")
             if not isinstance(payload, dict):
                 continue
@@ -473,7 +473,7 @@ class BreakerSet:
         before = {name: self.by_name(name).state for name in BREAKER_NAMES}
         self.exec_errors.clear_window()
         self.loss_velocity.clear_window()
-        for event in self._store.read(limit=None):
+        for event in self._store.read(types=("OrderRejected", "MarkToMarket"), limit=None):
             payload = event.get("payload")
             if not isinstance(payload, dict):
                 continue

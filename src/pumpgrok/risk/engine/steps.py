@@ -116,7 +116,7 @@ class _EngineSteps:
         baseline) while the clear stays effective (the same ongoing condition
         does not re-trip until tomorrow).
         """
-        for event in self._store.read(limit=None):
+        for event in self._store.read(types=("HaltCleared",), limit=None):
             if event["type"] == "HaltCleared" and str(event.get("ts_utc", ""))[:10] == today:
                 return True
         return False
