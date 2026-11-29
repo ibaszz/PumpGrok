@@ -11,11 +11,16 @@ from __future__ import annotations
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
 from pumpgrok.core.units import LAMPORTS_PER_SOL
 
 Mode = Literal["paper", "live"]
+
+#: Model-calling engine agents (``engine/agents``); ``grok.agent_models`` keys must be one.
+LLM_AGENT_NAMES: tuple[str, ...] = ("auditor", "checker", "narrative", "timing")
+_DEFAULT_GROK_BASE_URL = "https://api.x.ai/v1"
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 _BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 _BASE58_INDEX = {char: index for index, char in enumerate(_BASE58_ALPHABET)}
@@ -78,16 +83,41 @@ class GrokSettings(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    base_url: str = "https://api.x.ai/v1"
+    base_url: str = _DEFAULT_GROK_BASE_URL
     strong_model: str = "grok-4.3"
     strong_effort: str = "low"
     fast_model: str = "grok-4.20-0309-non-reasoning"
     api_key: SecretStr = SecretStr("")
+    # P2-5: wire shape of the model API (Grok, OpenAI-compatible and Ollama share chat
+    # completions; Anthropic uses messages) and optional per-agent model names.
+    provider: Literal["grok", "openai_compatible", "ollama", "anthropic"] = "grok"
+    agent_models: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("base_url")
     @classmethod
     def _tls_base_url(cls, v: str) -> str:
+        # Plain http only for a loopback host (a local Ollama); the provider check follows.
+        if urlsplit(v).scheme.lower() == "http" and urlsplit(v).hostname in _LOOPBACK_HOSTS:
+            return v
         return _require_scheme(v, ("https",))
+
+    @field_validator("agent_models")
+    @classmethod
+    def _known_agents(cls, v: dict[str, str]) -> dict[str, str]:
+        unknown = sorted(set(v) - set(LLM_AGENT_NAMES))
+        if unknown:
+            raise ValueError(f"agent_models: unknown agents {unknown}; known {LLM_AGENT_NAMES}")
+        if any(not model.strip() for model in v.values()):
+            raise ValueError("agent_models: model names must be non-empty")
+        return v
+
+    @model_validator(mode="after")
+    def _provider_matches_url(self) -> GrokSettings:
+        if urlsplit(self.base_url).scheme.lower() == "http" and self.provider != "ollama":
+            raise ValueError("plain http base_url is allowed only for provider ollama")
+        if self.provider != "grok" and self.base_url == _DEFAULT_GROK_BASE_URL:
+            raise ValueError(f"provider {self.provider} needs its own grok.base_url")
+        return self
 
 
 class JupiterSettings(BaseModel):
