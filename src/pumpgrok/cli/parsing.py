@@ -128,6 +128,11 @@ def _add_simple(verbs: _VerbsAction, mode_option: _Parser) -> None:
         metavar="FOLDS",
         help="sensitivity report: defaults plus declared candidates over FOLDS folds, no holdout",
     )
+    backtest.add_argument(
+        "--round-trips",
+        action="store_true",
+        help="replay the whole recording with desk defaults and print round-trip win rate",
+    )
 
 
 def _add_scout(verbs: _VerbsAction, mode_option: _Parser) -> None:

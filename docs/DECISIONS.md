@@ -283,3 +283,22 @@ Consequence: on live-04, BUY verdicts drop from 982 to 740 and live-01 from 253 
 earlier BUYs were Mayhem curves. Trading-smoke pins move (reserves, fill sizes and the smoke
 dataset digest); row count and row types are unchanged.
 
+## D-022 Live win rate comes from replaying whole recordings, not a real-time paper loop
+
+Context: step 3 of the live-data plan asked for a paper win rate on live data. The
+live-paper loop subscribes only to PumpPortal new-token and migration events: it has no
+per-mint price stream, so a strategy behind it could neither price an entry nor exit one.
+The backtest verb scores only the holdout slice, one or two trades on a 10-60 minute
+recording.
+Decision (owner choice, 2026-11-29): record with `scripts/record_pumpfun.py` (read-only
+public RPC and PumpPortal), then `pumpgrok backtest --fixture <dir> --round-trips` replays
+the whole recording once through the tested paper path (filter, risk, PaperAdapter, exit
+rules) and scores each `PositionClosed` row as one round trip; open positions are counted
+with their unrealized PnL at the last mark. It is not a promotion input. Two replay folds
+(exit-rule `sync`, `PaperAdapter._fold_state`) now fold only appended ledger rows instead
+of the whole ledger each call; the pins are unchanged.
+Consequence: win rate on live data is measurable now. A real-time live-paper loop (price
+stream, routing, marks) stays a separate build. With the desk defaults (3 open positions,
+-30% / +120% / 1 h exits) a short recording closes few positions, so the sample grows with
+recording length, not with candidate count.
+

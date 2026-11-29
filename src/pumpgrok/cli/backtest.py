@@ -21,6 +21,7 @@ from pumpgrok.backtest.manifest import RunManifest, build_manifest, param_set_ha
 from pumpgrok.backtest.metrics_v2 import bootstrap_mean_ci
 from pumpgrok.backtest.report import build_report
 from pumpgrok.backtest.report import render as render_backtest
+from pumpgrok.backtest.round_trips import render_round_trips, replay_round_trips
 from pumpgrok.backtest.sensitivity import render_sensitivity, sensitivity_report
 from pumpgrok.backtest.split import HoldoutSplit, holdout_split
 from pumpgrok.backtest.strategy_run import run_strategy
@@ -344,6 +345,16 @@ def _backtest_verb(args: argparse.Namespace, settings: Settings) -> int:
     it promotion stays ineligible with reason divergence not compared. This
     verb places no paper orders itself.
     """
+    if getattr(args, "round_trips", False):
+        dataset = _backtest_dataset(str(args.fixture))
+        summary = replay_round_trips(
+            dataset.directory,
+            seed=settings.replay.seed,
+            risk_budget=settings.risk,
+            limits=settings.limits,
+        )
+        _say(sys.stdout, render_round_trips(summary))
+        return 0
     folds = getattr(args, "sensitivity", None)
     if folds is not None:
         dataset = _backtest_dataset(str(args.fixture))

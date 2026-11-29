@@ -39,6 +39,7 @@ All notable changes to PumpGrok are recorded here. The format follows Keep a Cha
 
 ### Added
 
+- `pumpgrok backtest --fixture <dataset> --round-trips` (D-022, `src/pumpgrok/backtest/round_trips.py`): replays the whole recording with desk defaults and prints closed round trips, wins, losses, win rate, net and gross realized PnL, exit reasons, and open positions with unrealized PnL at the last mark. Not a promotion input.
 - Strategy researcher role (P2-6, `src/pumpgrok/core/manifests.py`, D-016): `research_manifest` narrows `bot-09-journal` to the eight read tools in `STRATEGY_RESEARCHER_TOOLS`; it raises if any is not a read grant. The desk stays ten seats; no roster contract or prompt changes.
 - Wallet intelligence (P2-1, `src/pumpgrok/wallets/intel.py`, owner bot-03-whale): `analyze_wallet` summarizes a `WalletHistory` of fetched swaps into a `WalletReport` (FIFO realized PnL in lamports, win rate, median hold, completeness, score, confidence, reasons; `insufficient_history` below 5 closed positions). Pure and offline; no tool registered yet.
 - Agent signals feed the research verdict (P1-3 / P2-3, `src/pumpgrok/engine/report.py`, `src/pumpgrok/tools/risk/check_limits.py`): `risk.check_limits` reads every stored signal on the mint (`signal_recommendations`) and lets them only lower the verdict; output gains `lowered_by_agents`. A stored signal that does not parse raises `MalformedSignal`. `record_signal` appends one `JournalNote` with the new `note_kind = disagreement` when a new signal's recommendation differs from an earlier one on the same subject (contract change `p2-3-disagreement-note`, 1.5.0). Replay pins unchanged: replay writes one RESEARCH engine signal per mint, so no disagreement note.
@@ -55,6 +56,7 @@ All notable changes to PumpGrok are recorded here. The format follows Keep a Cha
 
 ### Fixed
 
+- Replay speed: the exit-rule `sync` (`src/pumpgrok/supervisor/exit_rules.py`) and `PaperAdapter._fold_state` fold only rows appended since their last pass instead of re-reading the whole ledger on every cycle and order (quadratic in ledger length). live-01 full replay: 17.5 s to 4 s; pins unchanged.
 - Curve progress from the virtual reserve (D-021, `src/pumpgrok/engine/monitor.py`, `src/pumpgrok/engine/pipeline.py`): progress is `(S - 30 SOL) / 85 SOL`, so a fresh standard curve reads 0%, not 35%. Curves under 30 SOL of virtual SOL (Mayhem mode) are refused as `nonstandard_curve`. The `smoke` fixture moves to the virtual scale (S + 30 SOL, T scaled to keep each spot price); trading-smoke pins re-pinned (lines at the top of this file).
 - Bonding-curve account layout (P1-1, `src/pumpgrok/tools/onchain/curve_layout.py`, D-020): the 166-byte account is the 49-byte prefix plus the creator pubkey and an 85-byte trailer, read off mainnet; the old layout put a mint pubkey after the discriminator and refused every live curve. `CurveState.token_mint` is now `creator`. `scripts/probe_pump_accounts.py` decodes live curves as `decoded_pending_review`.
 - Live ticks with `S = 0` fail closed in `tick_to_candidate` (read as a full curve) instead of reading 0% progress (`src/pumpgrok/engine/pipeline.py`).

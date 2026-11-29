@@ -83,6 +83,7 @@ class PaperAdapter(
         self._active_places: set[str] = set()
         # Per-call owner token -> the order that call registered in the barrier.
         self._owned_order: dict[object, str] = {}
+        self._fold_cache: tuple[tuple[str, int, str], int, Any] | None = None
 
     @property
     def inflight_barrier(self) -> InflightBarrier:
@@ -99,13 +100,19 @@ class PaperAdapter(
         initial = (
             int(meta_equity) if meta_equity is not None else self._budget.paper_equity_lamports
         )
-        state = initial_state(
-            source=self._source,
-            initial_equity_lamports=initial,
-            day_utc=format_ts_utc(self._clock.now())[:10],
-        )
-        for event in self._store.read(limit=None):
+        day = format_ts_utc(self._clock.now())[:10]
+        # Fold only rows appended since the last call: the ledger is append-only, and a
+        # full re-read on every order and mark made replay quadratic in ledger length.
+        key = (str(self._store.path), initial, day)
+        if self._fold_cache is not None and self._fold_cache[0] == key:
+            _, last_seq, state = self._fold_cache
+        else:
+            last_seq = 0
+            state = initial_state(source=self._source, initial_equity_lamports=initial, day_utc=day)
+        for event in self._store.read(since_seq=last_seq + 1, limit=None):
             state = reduce(state, event)
+            last_seq = int(event["seq"])
+        self._fold_cache = (key, last_seq, state)
         return state
 
     def _fill_cap(self, s_lamports: int) -> int:

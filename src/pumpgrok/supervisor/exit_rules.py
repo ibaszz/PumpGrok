@@ -75,6 +75,9 @@ class LedgerExitBook:
     _held_out: set[tuple[str, int]] = field(default_factory=set)
     #: Ticket ids already sold by this book: the no-double-sell filter (15-06).
     _sold_tickets: set[str] = field(default_factory=set)
+    #: Incremental fold of the append-only ledger: (store key, last seq, state, open seqs).
+    #: A full re-read every cycle made replay quadratic in ledger length.
+    _fold: tuple[tuple[int, str], int, Any, dict[str, int]] | None = None
 
     @property
     def positions(self) -> dict[str, ExitPosition]:
@@ -111,6 +114,23 @@ class LedgerExitBook:
         """Stop offering the tracked position in ``mint`` whose sell the venue left unknown."""
         self._held_out.add((mint, self._identity[mint]))
 
+    def _fold_ledger(self, store: LedgerStore) -> tuple[Any, dict[str, int]]:
+        """Fold only the rows appended since the last pass; same result as a full re-read."""
+        key = (id(store), str(store.path))
+        if self._fold is not None and self._fold[0] == key:
+            _, last_seq, state, opened_seq = self._fold
+        else:
+            last_seq = 0
+            state = initial_state(source="replay", initial_equity_lamports=0, day_utc="")
+            opened_seq = {}
+        for event in store.read(since_seq=last_seq + 1, limit=None):
+            if event["type"] == "PositionOpened":
+                opened_seq[str(event["payload"]["mint"])] = int(event["seq"])
+            state = reduce(state, event)
+            last_seq = int(event["seq"])
+        self._fold = (key, last_seq, state, opened_seq)
+        return state, opened_seq
+
     def sync(self, store: LedgerStore) -> None:
         """Rebuild the open positions from the ledger, one tracked position per mint.
 
@@ -120,12 +140,7 @@ class LedgerExitBook:
         exit check runs. Entry, amount, opening time and ticket are refreshed
         from the ledger on every pass.
         """
-        state = initial_state(source="replay", initial_equity_lamports=0, day_utc="")
-        opened_seq: dict[str, int] = {}
-        for event in store.read(limit=None):
-            if event["type"] == "PositionOpened":
-                opened_seq[str(event["payload"]["mint"])] = int(event["seq"])
-            state = reduce(state, event)
+        state, opened_seq = self._fold_ledger(store)
         fresh: dict[str, ExitPosition] = {}
         identity: dict[str, int] = {}
         for mint, view in state.positions.items():
