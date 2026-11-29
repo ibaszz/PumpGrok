@@ -44,6 +44,19 @@ log = logging.getLogger(__name__)
 
 # A pump.fun curve counts as filled at about 85 SOL in reserve. Held as integer lamports (INT-01).
 CURVE_COMPLETION_LAMPORTS = sol_to_lamports(Decimal(85))
+#: Recorded and streamed ``S`` is the curve's virtual SOL reserve, and a standard pump.fun
+#: curve opens at 30 SOL of it (read off mainnet, D-020). Real SOL in the curve is ``S``
+#: minus this, and the curve completes when that reaches CURVE_COMPLETION_LAMPORTS.
+STANDARD_CURVE_OPEN_LAMPORTS = sol_to_lamports(Decimal(30))
+
+
+def curve_progress_from_virtual(virtual_sol_lamports: int) -> float:
+    """Completion fraction from the virtual SOL reserve; unknown (<= 0) reads as full."""
+    if virtual_sol_lamports <= 0:
+        return 1.0  # no reserve means no price: fail closed at the admission gate
+    real = max(0, virtual_sol_lamports - STANDARD_CURVE_OPEN_LAMPORTS)
+    return min(1.0, real / CURVE_COMPLETION_LAMPORTS)
+
 
 # How long to keep a launch buffered while it never gains buyers.
 PENDING_TTL_SECONDS = 900.0
@@ -119,7 +132,8 @@ def parse_create_event(payload: dict[str, Any], now: float) -> Token | None:
             created_timestamp=created_ts,
             sol_in_curve=sol_in_curve,
             market_cap_sol=_coerce_lamports(payload.get("marketCapSol"), 0),
-            curve_progress=min(1.0, sol_in_curve / CURVE_COMPLETION_LAMPORTS),
+            # A create event without vSolInBondingCurve keeps the old 0.0 progress (pinned).
+            curve_progress=curve_progress_from_virtual(sol_in_curve) if sol_in_curve else 0.0,
         )
     except (TypeError, ValueError, AttributeError) as exc:
         log.warning("dropping malformed create event: %s", type(exc).__name__)
@@ -137,6 +151,16 @@ def _momentum_refusal(token: Token, cfg: FilterSettings) -> str | None:
     return None
 
 
+def _curve_refusal(token: Token, cfg: FilterSettings) -> str | None:
+    """Terminal curve verdicts: a non-standard curve, or one too far along to enter."""
+    if 0 < token.sol_in_curve < STANDARD_CURVE_OPEN_LAMPORTS:
+        # Mayhem-mode curves hold far less virtual SOL; the fill model does not fit them.
+        return "nonstandard_curve"
+    if token.curve_progress >= cfg.max_curve_progress:
+        return "curve_too_full"
+    return None
+
+
 def passes_filter(token: Token, cfg: FilterSettings, now: float) -> tuple[bool, str]:
     """Base filter. Returns (passed, reason for rejection or "ok").
 
@@ -147,8 +171,9 @@ def passes_filter(token: Token, cfg: FilterSettings, now: float) -> tuple[bool, 
     # a token with a temporary verdict may still mature in the buffer.
     if cfg.require_metadata and not token.has_metadata:
         return False, "no_metadata"
-    if token.curve_progress >= cfg.max_curve_progress:
-        return False, "curve_too_full"
+    curve = _curve_refusal(token, cfg)
+    if curve is not None:
+        return False, curve
     if token.age_seconds(now) < cfg.min_age_seconds:
         return False, "too_young"
     if token.unique_buyers is None:

@@ -1,3 +1,7 @@
+Filter reads virtual reserves (D-021): trading-smoke events.hash before: b90a8027895b6394e59627ad6af7f9e08905e9d4943f63f5ead680e7eadb2f28
+Filter reads virtual reserves (D-021): trading-smoke events.hash after: e05c180d4384510a80bb225d1939297855ba9e40a19cbb3c8d081c302d859505
+Filter reads virtual reserves (D-021): smoke-10m events.hash before: b69c29593954129b52a8c9ab1cad390441b7b356dd482b8c7a4345bea55ad32d
+Filter reads virtual reserves (D-021): smoke-10m events.hash after: b69c29593954129b52a8c9ab1cad390441b7b356dd482b8c7a4345bea55ad32d
 P1-4b (signal id): smoke-10m events.hash before: b69c29593954129b52a8c9ab1cad390441b7b356dd482b8c7a4345bea55ad32d
 P1-4b (signal id): smoke-10m events.hash after: b69c29593954129b52a8c9ab1cad390441b7b356dd482b8c7a4345bea55ad32d
 P1-4b (signal id): trading-smoke events.hash before: 5d55403d082a1341ddb664b5e1fb3df5cf52a29f3aeca39bef613efd47b6682d
@@ -51,6 +55,7 @@ All notable changes to PumpGrok are recorded here. The format follows Keep a Cha
 
 ### Fixed
 
+- Curve progress from the virtual reserve (D-021, `src/pumpgrok/engine/monitor.py`, `src/pumpgrok/engine/pipeline.py`): progress is `(S - 30 SOL) / 85 SOL`, so a fresh standard curve reads 0%, not 35%. Curves under 30 SOL of virtual SOL (Mayhem mode) are refused as `nonstandard_curve`. The `smoke` fixture moves to the virtual scale (S + 30 SOL, T scaled to keep each spot price); trading-smoke pins re-pinned (lines at the top of this file).
 - Bonding-curve account layout (P1-1, `src/pumpgrok/tools/onchain/curve_layout.py`, D-020): the 166-byte account is the 49-byte prefix plus the creator pubkey and an 85-byte trailer, read off mainnet; the old layout put a mint pubkey after the discriminator and refused every live curve. `CurveState.token_mint` is now `creator`. `scripts/probe_pump_accounts.py` decodes live curves as `decoded_pending_review`.
 - Live ticks with `S = 0` fail closed in `tick_to_candidate` (read as a full curve) instead of reading 0% progress (`src/pumpgrok/engine/pipeline.py`).
 - Calibration (`src/pumpgrok/execution/calibration.py`): low-`S` ticks are Mayhem-mode curves, not decode errors; they are priced and counted as `S below 30 SOL`. `docs/CALIBRATION.md` regenerated.

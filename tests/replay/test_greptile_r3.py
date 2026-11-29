@@ -39,13 +39,18 @@ def _iso(offset: float) -> str:
     return f"{datetime.fromtimestamp(whole, UTC):%Y-%m-%dT%H:%M:%S}.{millis:03d}Z"
 
 
+VIRTUAL_OPEN_LAMPORTS = 30_000_000_000
+
+
 def _tick(offset: float, mint: str, s: int, *, evidence: bool = False) -> dict[str, Any]:
     event: dict[str, Any] = {
         "ts_utc": _iso(offset),
         "kind": "tick",
         "mint": mint,
-        "S": s,
-        "T": T_UNITS,
+        # Recorded S is the virtual SOL reserve (D-020): add the 30 SOL a standard curve
+        # opens with and scale T so the spot price s / T_UNITS is unchanged.
+        "S": s + VIRTUAL_OPEN_LAMPORTS,
+        "T": T_UNITS * (s + VIRTUAL_OPEN_LAMPORTS) // s,
         "complete": False,
         "source": "rest",
     }

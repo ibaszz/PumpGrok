@@ -55,7 +55,7 @@ SELL_SEAT = "bot-06-exit"
 
 #: Recorded replay pins (tests/fixtures/replay/pins and CHANGELOG Phase 11 entries).
 SMOKE_10M_EVENTS_HASH = "b69c29593954129b52a8c9ab1cad390441b7b356dd482b8c7a4345bea55ad32d"
-TRADING_SMOKE_EVENTS_HASH = "b90a8027895b6394e59627ad6af7f9e08905e9d4943f63f5ead680e7eadb2f28"
+TRADING_SMOKE_EVENTS_HASH = "e05c180d4384510a80bb225d1939297855ba9e40a19cbb3c8d081c302d859505"
 
 _HASH_LINE = re.compile(r"^events\.hash=([0-9a-f]{64})$", re.MULTILINE)
 _CHAIN_LINE = re.compile(r"^verify=CONSISTENT seq=(\d+) events=(\d+)$", re.MULTILINE)

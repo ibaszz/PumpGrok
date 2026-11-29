@@ -26,7 +26,7 @@ def _frame(mint: str, seq: int) -> dict:
         "timestamp": NOW * 1000,
         "name": f"Token {seq}",
         "symbol": "DUP",
-        "vSolInBondingCurve": 1.0,
+        "vSolInBondingCurve": 31.0,
         "marketCapSol": 10.0,
     }
 

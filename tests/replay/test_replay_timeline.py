@@ -32,7 +32,7 @@ SEED = 20260101
 MINT_B = "SmokeMintBBBB2222222222222222222222222222222"
 MINT_C = "SmokeMintCCCC3333333333333333333333333333333"
 T_UNITS = 121_500_000_000_000
-FULL_B = 9_900_000_000  # mint B reserves at its 3.0 s entry tick
+FULL_B = 39_900_000_000  # mint B virtual reserves at its 3.0 s entry tick (D-020)
 
 
 def _iso(offset: float) -> str:
@@ -43,13 +43,18 @@ def _iso(offset: float) -> str:
     return f"{datetime.fromtimestamp(whole, UTC):%Y-%m-%dT%H:%M:%S}.{millis:03d}Z"
 
 
+VIRTUAL_OPEN_LAMPORTS = 30_000_000_000
+
+
 def _tick(offset: float, mint: str, s: int, *, evidence: bool = False) -> dict[str, Any]:
     event: dict[str, Any] = {
         "ts_utc": _iso(offset),
         "kind": "tick",
         "mint": mint,
-        "S": s,
-        "T": T_UNITS,
+        # Recorded S is the virtual SOL reserve (D-020): add the 30 SOL a standard curve
+        # opens with and scale T so the spot price s / T_UNITS is unchanged.
+        "S": s + VIRTUAL_OPEN_LAMPORTS,
+        "T": T_UNITS * (s + VIRTUAL_OPEN_LAMPORTS) // s,
         "complete": False,
         "source": "rest",
     }

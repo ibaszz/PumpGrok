@@ -8,7 +8,7 @@
     "pumpportal": "hand-authored"
   },
   "sha256": {
-    "events.jsonl": "ed9447d9ce4725a82e782f83a6bb45dbd6522c2370953c2c59e25e34b1ae6570"
+    "events.jsonl": "0243fed633d8a7dc5b6779963bffa8a845d87aca75e310847c896f79b4acf34d"
   },
-  "notes": "Hand-authored CI smoke dataset (not recorded from live feeds). Two mints, five ticks, strictly ordered ts_utc. Each entry tick carries token evidence (name, image_uri, created_ts_utc, unique_buyers); the final curve-only tick (no buyer evidence, not an entry candidate) moves mint B to 2.5x its entry reserves so the take-profit exit rule fires."
+  "notes": "Hand-authored CI smoke dataset (not recorded from live feeds). Two mints, five ticks, strictly ordered ts_utc. Each entry tick carries token evidence (name, image_uri, created_ts_utc, unique_buyers); the final curve-only tick (no buyer evidence, not an entry candidate) moves mint B to 2.5x its entry reserves so the take-profit exit rule fires. S is the curve's virtual SOL reserve (a standard curve opens at 30 SOL, D-020); T is scaled with it so each tick keeps its spot price."
 }

@@ -15,7 +15,7 @@ def _token(rise: float | None, age: float = 200.0) -> Token:
         image_uri="i",
         unique_buyers=9,
         curve_progress=0.1,
-        sol_in_curve=8_500_000_000,
+        sol_in_curve=38_500_000_000,
         created_timestamp=1_000.0,
         curve_rise_60s=rise,
     )

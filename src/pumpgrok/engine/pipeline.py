@@ -24,7 +24,7 @@ from typing import Any
 
 from pumpgrok.config.settings import FilterSettings
 from pumpgrok.engine.models import Token
-from pumpgrok.engine.monitor import CURVE_COMPLETION_LAMPORTS, passes_filter
+from pumpgrok.engine.monitor import curve_progress_from_virtual, passes_filter
 from pumpgrok.replay.clock import parse_ts_utc
 
 #: Decisions the replay pipeline can report. ``buy`` means the candidate
@@ -112,7 +112,7 @@ def tick_to_candidate(event: Mapping[str, Any]) -> Token:
     # S = 0 has no price (recorded on live data, P1-1), so it reads like unknown reserves.
     if isinstance(reserves, int) and not isinstance(reserves, bool) and reserves > 0:
         sol_in_curve = reserves
-        curve_progress = min(1.0, sol_in_curve / CURVE_COMPLETION_LAMPORTS)
+        curve_progress = curve_progress_from_virtual(sol_in_curve)
     else:
         # Unknown or zero reserves read as a full curve, so the admission gate fails closed.
         sol_in_curve = 0

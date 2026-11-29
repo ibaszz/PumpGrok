@@ -196,7 +196,7 @@ def test_parse_create_event() -> None:
             "mint": "M",
             "name": "Cat",
             "image": "i",
-            "vSolInBondingCurve": 8.5,
+            "vSolInBondingCurve": 38.5,
             "marketCapSol": 100.0,
             "timestamp": (NOW - 300) * 1000,
         },
@@ -291,7 +291,7 @@ def test_curve_overflow_skips_permanently() -> None:
             "name": "n",
             "image": "i",
             "timestamp": (NOW - 300) * 1000,
-            "vSolInBondingCurve": 76.5,
+            "vSolInBondingCurve": 106.5,
         },
         NOW,
     )

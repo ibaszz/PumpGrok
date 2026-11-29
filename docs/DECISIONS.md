@@ -263,3 +263,23 @@ treats `S` as real SOL in the curve (completion at 85 SOL), but recordings carry
 reserves (a fresh standard curve reads 35% progress), and Mayhem curves read as fresh.
 Correcting that moves the synthetic fixtures and their pins, so it is a separate change.
 
+## D-021 The filter reads S as the virtual SOL reserve; Mayhem curves are refused
+
+Context: D-020 left one gap. Recorded and streamed `S` (recorder `virtual_sol_reserves`,
+PumpPortal `vSolInBondingCurve`) is the curve's virtual SOL reserve, but the filter read it
+as real SOL in the curve (`S / 85 SOL`). A fresh standard curve, which opens at 30 SOL of
+virtual reserve, read 35% complete, and Mayhem-mode curves (virtual SOL far below 30) read
+as fresh and were admitted.
+Decision: `engine/monitor.py` `curve_progress_from_virtual` computes progress as
+`(S - 30 SOL) / 85 SOL`, used by `tick_to_candidate` and the PumpPortal create parser.
+`passes_filter` refuses `0 < sol_in_curve < 30 SOL` as `nonstandard_curve`: the paper fill
+and impact model was built for standard curves, and Mayhem liquidity is too thin for it.
+`S = 0` still fails closed as unknown reserves. A PumpPortal create event without
+`vSolInBondingCurve` keeps its old 0.0 progress (pinned characterization; a known fail-open).
+The hand-authored `smoke` fixture moves to the virtual scale: each `S` gains 30 SOL and `T`
+is scaled so every tick keeps its spot price, so its scenarios (buy mint B, take profit)
+are unchanged. Test tick helpers follow the same rule.
+Consequence: on live-04, BUY verdicts drop from 982 to 740 and live-01 from 253 to 23; most
+earlier BUYs were Mayhem curves. Trading-smoke pins move (reserves, fill sizes and the smoke
+dataset digest); row count and row types are unchanged.
+
