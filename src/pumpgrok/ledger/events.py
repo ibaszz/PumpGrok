@@ -84,6 +84,8 @@ class NoteKind(StrEnum):
     review = "review"
     ticket = "ticket"
     note = "note"
+    #: P2-3: agent signals on one subject with conflicting recommendations.
+    disagreement = "disagreement"
 
 
 class OrderPlaced(_ClosedModel):

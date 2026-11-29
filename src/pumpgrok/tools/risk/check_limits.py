@@ -17,6 +17,7 @@ from pumpgrok.core.ids import Clock, ambient_correlation
 from pumpgrok.core.risk_budget import RiskBudget
 from pumpgrok.core.side_effect import SideEffect
 from pumpgrok.core.tool import Tool, ToolInput, ToolOutput, ToolSpec, tool
+from pumpgrok.engine.report import signal_recommendations
 from pumpgrok.ledger.store import LedgerInconsistent, LedgerStore
 from pumpgrok.risk.verdict import research_verdict
 from pumpgrok.tools._common import MintStr, meta_now
@@ -74,6 +75,8 @@ class CheckLimitsOut(ToolOutput):
     #: it authorises nothing.
     research_verdict: str
     verdict_category: str
+    #: P2-3: a stored agent signal on this mint lowered the verdict (never raises it).
+    lowered_by_agents: bool = False
     rules: list[dict[str, object]] = Field(default_factory=list)
     limits: dict[str, str | int] = Field(default_factory=dict)
 
@@ -124,6 +127,7 @@ async def run_check_limits(
         passed=first_fail is None,
         reason=None if first_fail is None else str(first_fail),
         complete=all(r["status"] != "skip" for r in rules),
+        agent_recommendations=signal_recommendations(store, inp.mint),
     )
     ambient = ambient_correlation()
     limits = {
@@ -143,6 +147,7 @@ async def run_check_limits(
             "reason": first_fail,
             "research_verdict": verdict.verdict.value,
             "verdict_category": verdict.category,
+            "lowered_by_agents": verdict.lowered_by_agents,
             "rules": rules,
             "limits": limits,
             "meta": meta_now(
