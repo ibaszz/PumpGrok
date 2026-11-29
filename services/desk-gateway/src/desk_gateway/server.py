@@ -37,6 +37,7 @@ import httpx
 from pydantic import ValidationError
 
 from desk_gateway.config import GatewayConfig
+from desk_gateway.dashboard import DashboardSources, render_dashboard
 from pumpgrok.config.settings import Settings
 from pumpgrok.contracts.projection import (
     default_contracts_dir,
@@ -301,11 +302,59 @@ class _Handler(BaseHTTPRequestHandler):
         self._send_json(405, {"error": {"code": "method_not_allowed", "message": "use POST"}})
 
     def do_GET(self) -> None:
+        path = self.path.split("?", 1)[0]
         # Liveness only: no tool, seat or ledger detail, and no token required.
-        if self.path.split("?", 1)[0] == "/healthz":
+        if path == "/healthz":
             self._send_json(200, {"ok": True, "service": "desk-gateway"})
             return
+        if path == "/dashboard" or path.startswith("/dashboard/"):
+            self._dashboard(path.removeprefix("/dashboard").strip("/") or "overview")
+            return
         self._method_not_allowed()
+
+    def _dashboard(self, screen: str) -> None:
+        """P3-1 read-only dashboard: any configured seat token may view, none may write."""
+        state = self.server.gateway_state  # type: ignore[attr-defined]
+        denied = self._authenticate_any(state["tokens"])
+        if denied is not None:
+            self._send_json(denied, self._auth_error_body(denied))
+            log.info("dashboard status=%s", denied)
+            return
+        try:
+            page = render_dashboard(screen, state["dashboard"], now=state["clock"].now())
+        except Exception:
+            # Never leak ledger internals or a traceback into the page.
+            log.exception("dashboard render failed")
+            self._send_json(500, {"error": {"code": "internal_error", "message": "internal"}})
+            return
+        if page is None:
+            self._send_json(404, {"error": {"code": "unknown_screen", "message": "unknown"}})
+            return
+        body = page.encode("ascii")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+        self.end_headers()
+        self.wfile.write(body)
+        log.info("dashboard status=200")
+
+    def _authenticate_any(self, tokens: dict[str, str]) -> int | None:
+        """401 unless the bearer token equals some seat token (compare_digest, every seat)."""
+        if not tokens:
+            return 503
+        presented = _presented_token(self.headers)
+        presented_bytes = presented.encode() if presented is not None else None
+        matched = False
+        for expected in tokens.values():
+            if presented_bytes is not None and hmac.compare_digest(
+                presented_bytes, expected.encode()
+            ):
+                matched = True
+        return None if matched else HTTP_UNAUTHORIZED
 
     do_PUT = _method_not_allowed
     do_DELETE = _method_not_allowed
@@ -653,6 +702,11 @@ def create_server(  # noqa: PLR0913 - keyword-only wiring inputs, one call site
         "kill_poll_task": cell["kill_poll_task"],
         "clock": active_clock,
         "shorts": short_to_seat(config.contracts_dir),
+        "dashboard": DashboardSources(
+            ledger_path=Path(config.ledger_path),
+            killswitch_path=killswitch_file(Path(config.data_dir)),
+            backtest_dir=Path(config.backtest_dir),
+        ),
     }
     server.daemon_threads = True
     return server

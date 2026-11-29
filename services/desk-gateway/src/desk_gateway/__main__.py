@@ -108,6 +108,7 @@ def main() -> int:
         repo_root=repo_root,
         tokens=tokens,
         ledger_path=desk_root / PAPER_LEDGER_PATH,
+        backtest_dir=desk_root / "var" / "backtest",
         telegram_token=read_telegram_token(),
     )
     return _serve(settings, host, port, config)

@@ -78,6 +78,7 @@ nothing, and exits; it has no port and no restart policy.
 | `var/health.json` | `supervisor/health.py` | event, strategy, promotion sections |
 | Alert rules | [observability/alerts.yaml](observability/alerts.yaml) | name only registry metrics |
 | Gateway liveness | `desk-gateway` `/healthz` | no token, no detail |
+| Research dashboard | `desk-gateway` `GET /dashboard/{overview,candidates,positions,journal,health,lab}` | any seat bearer token; read-only ledger, SIMULATED labels, freshness stamp |
 
 No log shipping or external alert receiver is configured; the compose logging driver is
 `json-file`, 5 x 20 MB.
