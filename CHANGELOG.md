@@ -33,11 +33,6 @@ All notable changes to PumpGrok are recorded here. The format follows Keep a Cha
 
 ## [Unreleased] - Audit increment (P0 fixes, P0-2b, P1-2, P1-3, P1-4, P1-4b, P1-5, P2-3 partial)
 
-### Fixed
-
-- Replay sniper places one order per cycle (`src/pumpgrok/supervisor/scheduler/orders.py`): on dense live recordings (live-01, live-04) placing every due BUY in one cycle summed simulated confirm latencies past the 30 s cycle timeout and crashed `backtest`. Later BUYs now go in the following cycles, priced at their own later tick. Existing pins unchanged.
-- `tests/fixtures/replay/live-02/manifest.json` sealed after the fact (the recorder stopped before writing it), so live-02 loads; its calibration digest in `docs/CALIBRATION.md` moved with it.
-
 ### Added
 
 - Strategy researcher role (P2-6, `src/pumpgrok/core/manifests.py`, D-016): `research_manifest` narrows `bot-09-journal` to the eight read tools in `STRATEGY_RESEARCHER_TOOLS`; it raises if any is not a read grant. The desk stays ten seats; no roster contract or prompt changes.
@@ -55,6 +50,9 @@ All notable changes to PumpGrok are recorded here. The format follows Keep a Cha
 - Momentum gate: `CurveRiseTracker` (trailing 60 s curve rise), `Token.curve_rise_60s`, `FilterSettings.min_curve_rise_60s` (off by default; `no_momentum_data` / `curve_not_rising`). `filter_settings_hash` and the filter part of `evaluated_settings_hash` now leave unset optional fields out, so replay, signal and backtest identities are unchanged. `upgrade_bounds.toml` bounds the new key to [-1.0, 10.0]; `None` (gate off) passes the bounds check. The PRE-v4 settings surface digest for `filter` was re-pinned (schema gained the field).
 
 ### Fixed
+
+- Replay sniper places one order per cycle (`src/pumpgrok/supervisor/scheduler/orders.py`): on dense live recordings (live-01, live-04) placing every due BUY in one cycle summed simulated confirm latencies past the 30 s cycle timeout and crashed `backtest`. Later BUYs now go in the following cycles, priced at their own later tick. Existing pins unchanged.
+- `tests/fixtures/replay/live-02/manifest.json` sealed after the fact (the recorder stopped before writing it), so live-02 loads; its calibration digest in `docs/CALIBRATION.md` moved with it.
 
 - `pumpgrok ledger backup` copied the WAL-mode ledger with a plain file copy, which can miss committed rows still in the WAL or tear while the desk writes. It now takes an online SQLite snapshot, verifies its hash chain before keeping it, names it by UTC time and prunes to `--keep` (default 7) (P1-7).
 - `run --live-paper` could not start: `PUMPGROK_OD04_PROBE_REVIEW` was refused as an unknown setting, and the default `momentum_breakout` strategy was built without `breakout_bps`.
