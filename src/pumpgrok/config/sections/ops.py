@@ -35,6 +35,11 @@ class NotifySettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     allowlist: list[str] = Field(default_factory=list)
+    # P3-2: kinds whose network delivery is off (stdout and file still record them), and
+    # per-kind network cooldowns in seconds. Critical alerts ignore both. Kinds are
+    # checked against notifier.ALERT_KINDS when the notifier is built.
+    muted_kinds: list[str] = Field(default_factory=list)
+    cooldown_s: dict[str, float] = Field(default_factory=dict)
 
 
 class HealthSettings(BaseModel):

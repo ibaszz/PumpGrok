@@ -36,7 +36,7 @@ yes before implementation.
 | P2-1 | Wallet intelligence module: per-wallet history from RPC signatures, realized PnL where reconstructable, hold time, win rate, data completeness, quality score with confidence; explicit "insufficient history" state | new `src/pumpgrok/wallets/`, `tools/onchain/*` reuse, tests | L | P1-2 |
 | P2-2 | Untrusted-content hardening for engine prompts: system-prompt clause, length caps on token text | `engine/agents/*.py` | S | none (changes request hash: re-record smoke LLM fixtures) |
 | P2-3 | **Partly done, 2026-11-26.** `AgentReport` envelope (`engine/report.py`, [AGENT_CATALOG.md](AGENT_CATALOG.md) section 4) stored as `signal` journal notes via `record_signal`; the replay sniper records the engine BUY verdict. Open: seat and engine-LLM agents emitting reports, feeding report recommendations into `risk/verdict.py`, and recording agent disagreements as a note kind | `engine/models.py`, `tools/journal/append.py` | M | none |
-| P2-4 | **Partly done, 2026-11-28.** `summarize_v2` adds expectancy, average win and loss, median step return and Sortino; `bootstrap_mean_ci` gives a seeded percentile interval. Open: surfacing them in `backtest/report.py` (moves the pinned smoke-10m report) and the sensitivity report over the declared param space | `backtest/metrics_v2.py`, `backtest/report.py` | M | none |
+| P2-4 | **Partly done, 2026-11-28.** `summarize_v2` adds expectancy, average win and loss, median step return and Sortino; `bootstrap_mean_ci` gives a seeded percentile interval. Sensitivity report done 2026-11-29: `pumpgrok backtest --fixture <dataset> --sensitivity <folds>` (`backtest/sensitivity.py`) runs the desk defaults plus every declared candidate on the walk-forward folds, never the holdout, and prints min / median / max / spread / positive folds per set plus the parameter spread. Open: surfacing the v2 metrics in `backtest/report.py` (moves the pinned smoke-10m report) | `backtest/metrics_v2.py`, `backtest/report.py` | M | none |
 | P2-5 | LLM provider abstraction (Grok, Ollama, OpenAI-compatible, Anthropic) behind the existing budget/cache/fallback; per-agent model selection; token and latency tracking per call | `core/llm.py`, `engine/agents/base.py`, `config/sections/core.py` | M-L | none |
 | P2-6 | STRATEGY_RESEARCHER seat with read-only roster (backtest results, ledger reads) | `ownership.yaml`, `agents/`, `contracts/tool-rosters/` | M | P2-4 |
 
@@ -45,7 +45,7 @@ yes before implementation.
 | ID | Item | Size | Depends on |
 |----|------|------|------------|
 | P3-1 | Read-only research dashboard served by desk-gateway behind the existing bearer auth: overview, candidates, positions, journal, system health. Server-rendered, no external assets, every number labeled SIMULATED and stamped with freshness. Reuse `console.py` primitives | L | P1-2, P1-4 |
-| P3-2 | Notification policy: per-kind enable flags, cooldowns beyond the per-minute idempotency key, daily summary; every message prefixed `[PAPER]` | M | none |
+| P3-2 | **Partly done, 2026-11-29.** Every alert is prefixed `[PAPER]`; `notify.muted_kinds` and per-kind `notify.cooldown_s` gate the network sinks only (stdout and the alert file always record); `critical` ignores both; unknown kinds refused at build. Open: daily summary (needs a scheduled job) | M | none |
 | P3-3 | Wallet and strategy-lab screens | M | P2-1, P2-4 |
 
 ## P4: optional integrations

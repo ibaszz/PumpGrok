@@ -20,6 +20,7 @@ from pumpgrok.backtest.harness import HarnessResult, run_search
 from pumpgrok.backtest.manifest import RunManifest, build_manifest, param_set_hash
 from pumpgrok.backtest.report import build_report
 from pumpgrok.backtest.report import render as render_backtest
+from pumpgrok.backtest.sensitivity import render_sensitivity, sensitivity_report
 from pumpgrok.backtest.split import HoldoutSplit, holdout_split
 from pumpgrok.backtest.strategy_run import run_strategy
 from pumpgrok.backtest.trials import MAX_ALLOWED_TRIALS, MAX_ELIGIBLE_TRIALS
@@ -45,6 +46,7 @@ from pumpgrok.replay.import_data import import_ticks
 from pumpgrok.replay.rebuild_ticks import rebuild_ticks
 from pumpgrok.replay.trim import trim_dataset
 from pumpgrok.risk.limits import EngineLimits
+from pumpgrok.upgrade.space import load_declared_space
 
 # Names that promotion.py and the backtest test suites import from this module. Their
 # definitions live in backtest_holdout.py and backtest_paper_gate.py.
@@ -338,6 +340,19 @@ def _backtest_verb(args: argparse.Namespace, settings: Settings) -> int:
     it promotion stays ineligible with reason divergence not compared. This
     verb places no paper orders itself.
     """
+    folds = getattr(args, "sensitivity", None)
+    if folds is not None:
+        dataset = _backtest_dataset(str(args.fixture))
+        report = sensitivity_report(
+            dataset.directory,
+            load_declared_space(),
+            seed=settings.replay.seed,
+            n_folds=int(folds),
+            risk_budget=settings.risk,
+            limits=settings.limits,
+        )
+        _say(sys.stdout, render_sensitivity(report))
+        return 0
     strategy = getattr(args, "strategy", None)
     if strategy is not None:
         dataset = _backtest_dataset(str(args.fixture))

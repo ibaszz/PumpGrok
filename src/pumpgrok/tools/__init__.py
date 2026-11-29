@@ -242,6 +242,8 @@ def _register_desk(
         allowlist=tuple(settings.notify.allowlist),
         clock=clock,
         alert_file=data_dir / "alerts.jsonl",
+        muted_kinds=tuple(settings.notify.muted_kinds),
+        cooldown_s=dict(settings.notify.cooldown_s),
     )
     reg.register(build_alert_tool(notifier, clock))
     reg.register(build_brief_tool(store, bank, clock, None, "paper"))

@@ -16,6 +16,7 @@ Operator view of running PumpGrok. Detailed procedures live in [runbooks/](runbo
 | `uv run pumpgrok run --mode paper --live-paper --serve` | Same desk plus the PumpPortal feed loop and `/healthz` (`status=ok` only after a frame); needs `PUMPGROK_HEALTH__PORT`; SIGINT/SIGTERM stop it | 0 on stop; 1 config error without a port |
 | `uv run pumpgrok run --mode live` | Refused | 3 |
 | `uv run pumpgrok doctor` | Effective config, killswitch, v4 runtime report (read-only) | 0 |
+| `uv run pumpgrok backtest --fixture <dataset> --sensitivity <folds>` | Sensitivity report: desk defaults plus declared candidates (`config/upgrade_space.toml`) per walk-forward fold; holdout never used; writes only temp ledgers | 0 |
 | `uv run pumpgrok ledger backup [--keep N]` | Verified, timestamped snapshot of `var/ledger.sqlite` under the state directory; keeps the newest N (default 7) | 0; 1 if the ledger is missing or the copy fails verification |
 | `uv run pumpgrok ledger restore --from <file>` | Verify hash chain, then atomically replace | 0 or 1 |
 | `make gateway` | Desk gateway (MCP per-seat) on loopback | runs |
@@ -80,6 +81,14 @@ nothing, and exits; it has no port and no restart policy.
 
 No log shipping or external alert receiver is configured; the compose logging driver is
 `json-file`, 5 x 20 MB.
+
+Alerts (`notify.alert`): stdout and `var/desk/alerts.jsonl` always receive every alert;
+Telegram chats and webhook URLs receive them only when listed in
+`PUMPGROK_NOTIFY__ALLOWLIST`. Every message starts with `[PAPER] `. To quiet a noisy kind
+on the network sinks, set `PUMPGROK_NOTIFY__MUTED_KINDS` (for example `["report"]`) or a
+per-kind cooldown in seconds, `PUMPGROK_NOTIFY__COOLDOWN_S` (for example
+`{"rug_flag": 600}`, counted per ticket). `critical` alerts ignore both, and an unknown kind
+stops startup.
 
 ## 4. Backup and restore
 

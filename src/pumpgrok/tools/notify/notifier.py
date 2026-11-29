@@ -5,6 +5,11 @@ receive it; Telegram and webhook sinks only fire for allowlisted
 destinations (R39). Network sinks retry with the j8 policy; stdout/file
 never retry. Idempotency is ``d(kind, ticket, severity, minute)`` via
 :func:`alert_key`, derived from the injected Clock minute.
+
+Policy (ROADMAP P3-2): every message carries :data:`PAPER_PREFIX`. ``muted_kinds``
+and per-kind ``cooldown_s`` only gate the network sinks: stdout and the alert file
+always record the alert. A ``critical`` alert ignores both, so a halt or kill switch
+always reaches a human.
 """
 
 from __future__ import annotations
@@ -35,6 +40,7 @@ from pumpgrok.tools.notify.allowlist import partition_destinations
 __all__ = [
     "ALERT_KINDS",
     "J8",
+    "PAPER_PREFIX",
     "HttpxNotifier",
     "Notifier",
     "alert_key",
@@ -56,6 +62,16 @@ ALERT_KINDS: tuple[str, ...] = (
 )
 
 AlertSeverity = Literal["info", "warning", "critical"]
+
+#: Every outbound message says it is about a paper desk (paper-only release).
+PAPER_PREFIX = "[PAPER] "
+
+
+def _known_kinds(kinds: Any, what: str) -> None:
+    unknown = sorted(set(kinds) - set(ALERT_KINDS))
+    if unknown:
+        raise ValueError(f"notify {what}: unknown alert kind(s) {unknown}")
+
 
 J8 = RetryPolicy(attempts=3, base_s=1.0, max_s=8.0)
 
@@ -96,7 +112,17 @@ class Notifier(abc.ABC):
         clock: Clock,
         alert_file: Path,
         destination_timeout_s: float = DESTINATION_TIMEOUT_S,
+        muted_kinds: tuple[str, ...] | list[str] = (),
+        cooldown_s: dict[str, float] | None = None,
     ) -> None:
+        _known_kinds(muted_kinds, "muted_kinds")
+        _known_kinds((cooldown_s or {}).keys(), "cooldown_s")
+        if any(value < 0 for value in (cooldown_s or {}).values()):
+            raise ValueError("notify cooldown_s: seconds must be zero or positive")
+        self._muted = frozenset(muted_kinds)
+        self._cooldown_s = dict(cooldown_s or {})
+        # (kind, ticket) -> clock time of the last network delivery, for cooldowns.
+        self._last_network: dict[tuple[str, str], float] = {}
         self._allowlist = list(allowlist)
         self._clock = clock
         self._alert_file = alert_file
@@ -138,11 +164,16 @@ class Notifier(abc.ABC):
         # INV-R-23: alert text and fields are redacted at the fan-out edge,
         # so every sink (stdout, file, telegram, webhook) sees masked values.
         text = redact_text(text)
+        if not text.startswith(PAPER_PREFIX):
+            text = PAPER_PREFIX + text
         fields = redact_value(None, fields or {})
         key = idempotency_key or alert_key(kind, ticket_id, severity, self._clock)
         requested = destinations if destinations is not None else list(self._allowlist)
         allowed, refused = partition_destinations(requested, self._allowlist)
         pending = [d for d in dict.fromkeys(allowed) if (key, d) not in self._delivered]
+        gated = self._network_gate(severity, kind, ticket_id)
+        if gated is not None:
+            pending = []
         file_pending = key not in self._written_keys
         if not pending and not file_pending:
             return {"delivered": [], "suppressed": True}
@@ -170,9 +201,26 @@ class Notifier(abc.ABC):
             )
         )
         delivered.extend(results)
+        if any(row["ok"] for row in results):
+            self._last_network[(kind, ticket_id or "")] = self._clock.now()
         for destination in refused:
             delivered.append({"sink": destination, "ok": False, "error": "not_allowlisted"})
-        return {"delivered": delivered, "suppressed": False}
+        outcome: dict[str, Any] = {"delivered": delivered, "suppressed": False}
+        if gated is not None:
+            outcome["network_skipped"] = gated
+        return outcome
+
+    def _network_gate(self, severity: str, kind: str, ticket_id: str | None) -> str | None:
+        """Why network sinks are skipped for this alert (muted / cooldown), or None."""
+        if severity == "critical":
+            return None
+        if kind in self._muted:
+            return "muted"
+        window = self._cooldown_s.get(kind)
+        last = self._last_network.get((kind, ticket_id or ""))
+        if window and last is not None and self._clock.now() - last < window:
+            return "cooldown"
+        return None
 
     async def _deliver_to(
         self,
@@ -257,8 +305,16 @@ class HttpxNotifier(Notifier):
         allowlist: tuple[str, ...] | list[str],
         clock: Clock,
         alert_file: Path,
+        muted_kinds: tuple[str, ...] | list[str] = (),
+        cooldown_s: dict[str, float] | None = None,
     ) -> None:
-        super().__init__(allowlist=allowlist, clock=clock, alert_file=alert_file)
+        super().__init__(
+            allowlist=allowlist,
+            clock=clock,
+            alert_file=alert_file,
+            muted_kinds=muted_kinds,
+            cooldown_s=cooldown_s,
+        )
         self._telegram = telegram
         self._webhook = webhook
 

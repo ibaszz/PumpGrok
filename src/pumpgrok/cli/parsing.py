@@ -116,6 +116,13 @@ def _add_simple(verbs: _VerbsAction, mode_option: _Parser) -> None:
         metavar="PATH",
         help="paper ledger sqlite for the same-window comparison",
     )
+    backtest.add_argument(
+        "--sensitivity",
+        type=int,
+        default=None,
+        metavar="FOLDS",
+        help="sensitivity report: defaults plus declared candidates over FOLDS folds, no holdout",
+    )
 
 
 def _add_scout(verbs: _VerbsAction, mode_option: _Parser) -> None:
