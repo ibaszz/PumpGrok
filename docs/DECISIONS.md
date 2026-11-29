@@ -176,3 +176,22 @@ transport drops any message that is not a JSON object with a known `txType` and 
 subscribes only through the read-only allowlist. Compose runs the loop under the opt-in
 profile with a container-internal health port and no restart.
 Consequence: the live-data path can now be exercised end to end without any order path.
+
+## D-016 One agent class, a provider seam for the wire shape
+
+Context: P2-5. `GrokAgent` posted the x.ai chat-completions body directly, so any other
+model API needed a second agent stack.
+Decision: `core/llm.py` gains `provider_for(name)`: `OpenAIChat` (Grok, OpenAI-compatible
+servers, Ollama) and `AnthropicMessages`. A provider owns only the path under `base_url`,
+the headers, the request body and the reply parse (usage normalized to `prompt_tokens` /
+`completion_tokens`). Retries, budget, limiter, fallback and JSON-schema parsing stay in
+`GrokAgent`. `grok.provider` defaults to `grok`; the Grok body, headers and URL are
+byte-identical to before (test enforced). The key still comes from
+`PUMPGROK_GROK__API_KEY` and travels only as a header (`Authorization: Bearer` or
+Anthropic `x-api-key`). Plain `http` is accepted only for an Ollama `base_url` on a
+loopback host, and a non-Grok provider must set its own `base_url`. `grok.agent_models`
+overrides the model per agent (keys checked against the four model-calling agents).
+`GrokOps` adds per-agent tokens and summed call latency on the injected clock.
+Consequence: switching model vendor is configuration only. The event-mode `GrokGateway`
+is unchanged; it still runs on its replay transport. Replay LLM records do not depend on
+the agent request body, so no fixture moved.

@@ -25,14 +25,13 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from pumpgrok.config.settings import GrokSettings
-from pumpgrok.core.llm import GrokOps
+from pumpgrok.core.llm import ChatProvider, GrokOps, provider_for
 from pumpgrok.replay.clock import Clock
 
 log = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
 
-CHAT_COMPLETIONS_PATH = "/chat/completions"
 
 JSON_ONLY = (
     "Reply with a single JSON object only, no markdown fences, no commentary. "
@@ -54,7 +53,10 @@ class GrokAgent:
 
     @property
     def model(self) -> str:
-        """Strong model for the checker, fast model for every other agent."""
+        """Per-agent override (P2-5), else strong for the checker and fast for the rest."""
+        override = self._grok.agent_models.get(self.name)
+        if override:
+            return override
         if self.use_checker_model:
             return self._grok.strong_model
         return self._grok.fast_model
@@ -72,6 +74,7 @@ class GrokAgent:
         retry_base_delay: float = 1.0,
     ) -> None:
         self._grok = grok
+        self._provider: ChatProvider = provider_for(grok.provider)
         self._clock = clock
         self._rng = rng
         self.ops = ops
@@ -83,8 +86,8 @@ class GrokAgent:
 
     @property
     def endpoint(self) -> str:
-        """SDK base URL plus the chat-completions path (never a full path setting)."""
-        return self._grok.base_url.rstrip("/") + CHAT_COMPLETIONS_PATH
+        """SDK base URL plus the provider path (never a full path setting)."""
+        return self._grok.base_url.rstrip("/") + self._provider.path
 
     async def __aenter__(self) -> GrokAgent:
         self._ensure_client()
@@ -142,22 +145,12 @@ class GrokAgent:
             return self.fallback(f"schema_error: {exc.error_count()} fields")
 
     def _payload(self, message: str) -> dict[str, Any]:
-        return {
-            "model": self.model,
-            "temperature": 0,
-            "messages": [
-                {"role": "system", "content": self.prompt},
-                {"role": "user", "content": message},
-            ],
-        }
+        return self._provider.payload(self.model, self.prompt, message)
 
     async def _call(self, message: str) -> str:
         """POST to Grok with retries. Returns the model reply text."""
         client = self._ensure_client()
-        headers = {
-            "Authorization": f"Bearer {self._grok.api_key.get_secret_value()}",
-            "Content-Type": "application/json",
-        }
+        headers = self._provider.headers(self._grok.api_key.get_secret_value())
         last_error: Exception | None = None
 
         for attempt in range(self._max_retries):
@@ -172,23 +165,25 @@ class GrokAgent:
                 await self._clock.sleep(self._backoff(attempt))
             try:
                 async with self._slot():
+                    started = self._clock.monotonic()
                     resp = await client.post(
                         self.endpoint,
                         json=self._payload(message),
                         headers=headers,
                         timeout=self._timeout_seconds,
                     )
+                    latency_s = self._clock.monotonic() - started
                 if resp.status_code >= 500 or resp.status_code == 429:
                     last_error = GrokAgentError(f"HTTP {resp.status_code}")
                     self._failed()
                     continue
                 resp.raise_for_status()
                 body = resp.json()
-                content = body["choices"][0]["message"]["content"]
+                content, usage = self._provider.parse(body)
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 last_error = exc
                 self._failed()
-            except (KeyError, IndexError, TypeError, ValueError) as exc:
+            except (KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
                 last_error = GrokAgentError(f"unexpected answer shape: {exc}")
                 self._failed()
             except httpx.HTTPStatusError as exc:
@@ -198,9 +193,8 @@ class GrokAgent:
                 raise GrokAgentError(f"HTTP {exc.response.status_code}") from exc
             else:
                 if self.ops is not None:
-                    usage = body.get("usage") if isinstance(body, dict) else None
-                    self.ops.record_success(self.name, usage)
-                return str(content)
+                    self.ops.record_success(self.name, usage, latency_s)
+                return content
 
         raise GrokAgentError(f"after {self._max_retries} attempts: {last_error}")
 
