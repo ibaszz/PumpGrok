@@ -293,6 +293,8 @@ ownership:
     owner: bot-05-rug # R35: top_holders is a RUG grant (transfers stay WHALE)
   - pattern: "src/pumpgrok/tools/onchain/transfers.py"
     owner: bot-03-whale
+  - pattern: "src/pumpgrok/wallets/**"
+    owner: bot-03-whale # P2-1: wallet quality is WHALE's smart-money analysis
   - pattern: "src/pumpgrok/tools/safety/**"
     owner: bot-05-rug
   - pattern: "src/pumpgrok/tools/exec/**"
@@ -337,6 +339,8 @@ ownership:
     owner: bot-02-risk
   - pattern: "tests/engine/**"
     owner: bot-08-signal
+  - pattern: "tests/wallets/**"
+    owner: bot-03-whale
   - pattern: "tests/engine/test_monitor*.py"
     owner: bot-01-scout
   - pattern: "tests/engine/test_watcher*.py"
