@@ -241,6 +241,15 @@ class DataStaleBreaker(Breaker):
         return self.state
 
 
+def _push_equity(
+    points: deque[tuple[float, int]], ts: float, equity_lamports: int, horizon_s: float
+) -> None:
+    """Append one equity point and prune points older than ``horizon_s`` before it."""
+    points.append((ts, equity_lamports))
+    while len(points) > 1 and points[0][0] < ts - horizon_s:
+        points.popleft()
+
+
 class LossVelocityBreaker(Breaker):
     """Trips on a 2 percent equity drop over a rolling 15 min window."""
 
@@ -267,10 +276,11 @@ class LossVelocityBreaker(Breaker):
 
     def note_equity(self, ts: float, equity_lamports: int) -> None:
         """Record an MTM equity point; history older than both windows is pruned."""
-        self._points.append((ts, equity_lamports))
-        horizon = max(self.window_s, self.reset_window_s)
-        while len(self._points) > 1 and self._points[0][0] < ts - horizon:
-            self._points.popleft()
+        _push_equity(self._points, ts, equity_lamports, max(self.window_s, self.reset_window_s))
+
+    def load_points(self, points: deque[tuple[float, int]]) -> None:
+        """Replace the buffer with a copy of ``points`` (``BreakerSet.refresh`` cache)."""
+        self._points = deque(points)
 
     def _window_loss(self, now: float, window_s: float) -> float | None:
         """(oldest - latest) / oldest over the window; None without history."""
@@ -376,6 +386,11 @@ class BreakerSet:
         self.data_stale = DataStaleBreaker(now)
         self.loss_velocity = LossVelocityBreaker(now)
         self.exec_errors = ExecErrorsBreaker(now)
+        # refresh() ingests only rows appended since its last pass: reject stamps and
+        # the streamed MTM buffer equal a from-scratch rebuild over the same rows.
+        self._seen_seq = 0
+        self._reject_rows: list[tuple[float, str]] = []
+        self._mtm_points: deque[tuple[float, int]] = deque()
 
     def by_name(self, name: str) -> Breaker:
         """Return the breaker for ``data_stale``, ``loss_velocity`` or ``exec_errors``."""
@@ -472,8 +487,30 @@ class BreakerSet:
         now = self._clock.now()
         before = {name: self.by_name(name).state for name in BREAKER_NAMES}
         self.exec_errors.clear_window()
-        self.loss_velocity.clear_window()
-        for event in self._store.read(types=("OrderRejected", "MarkToMarket"), limit=None):
+        self._ingest()
+        for ts, reason in self._reject_rows:
+            if now - ts <= EXEC_ERRORS_WINDOW_S:
+                self.exec_errors.note_reject(ts, reason)
+        self.loss_velocity.load_points(self._mtm_points)
+        self.loss_velocity.note_equity(now, equity_now)
+        for name in BREAKER_NAMES:
+            if name == "data_stale":
+                self.data_stale.evaluate(now)
+            elif name == "loss_velocity":
+                self.loss_velocity.evaluate(now)
+            self._transition(name, before[name], ts_utc, source, correlation_id)
+
+    def _ingest(self) -> None:
+        """Fold OrderRejected and MarkToMarket rows appended since the last pass."""
+        if self._seen_seq > self._store.count():  # a different, shorter ledger: refold
+            self._seen_seq, self._reject_rows, self._mtm_points = 0, [], deque()
+        lv = self.loss_velocity
+        horizon = max(lv.window_s, lv.reset_window_s)
+        rows = self._store.read(
+            since_seq=self._seen_seq + 1, types=("OrderRejected", "MarkToMarket"), limit=None
+        )
+        for event in rows:
+            self._seen_seq = int(event["seq"])
             payload = event.get("payload")
             if not isinstance(payload, dict):
                 continue
@@ -482,19 +519,11 @@ class BreakerSet:
             except ValueError:
                 continue
             if event["type"] == "OrderRejected":
-                if now - ts <= EXEC_ERRORS_WINDOW_S:
-                    self.exec_errors.note_reject(ts, str(payload.get("reason", "")))
-            elif event["type"] == "MarkToMarket":
+                self._reject_rows.append((ts, str(payload.get("reason", ""))))
+            else:
                 equity = int(payload.get("equity_lamports", 0))
                 if equity > 0:
-                    self.loss_velocity.note_equity(ts, equity)
-        self.loss_velocity.note_equity(now, equity_now)
-        for name in BREAKER_NAMES:
-            if name == "data_stale":
-                self.data_stale.evaluate(now)
-            elif name == "loss_velocity":
-                self.loss_velocity.evaluate(now)
-            self._transition(name, before[name], ts_utc, source, correlation_id)
+                    _push_equity(self._mtm_points, ts, equity, horizon)
 
     def open_breakers(self) -> list[str]:
         """Names currently open (cooldown expiry transitions to half-open)."""

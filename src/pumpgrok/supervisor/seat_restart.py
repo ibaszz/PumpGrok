@@ -135,6 +135,8 @@ class ObserveOnly:
         Returns the resumed seats. Older resume notes are history, never a clear.
         """
         resumed: list[str] = []
+        if not self._latched:  # nothing to clear: skip the per-tick ledger read
+            return resumed
         try:
             notes = store.read(types=["JournalNote"], limit=None)
         except Exception as exc:
