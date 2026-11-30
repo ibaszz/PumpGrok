@@ -73,8 +73,9 @@ class LedgerExitBook:
     _identity: dict[str, int] = field(default_factory=dict)
     #: (mint, opening sequence) pairs whose sell the venue left unknown.
     _held_out: set[tuple[str, int]] = field(default_factory=set)
-    #: Ticket ids already sold by this book: the no-double-sell filter (15-06).
-    _sold_tickets: set[str] = field(default_factory=set)
+    #: (ticket, mint, opening seq) positions already sold by this book: the
+    #: no-double-sell filter (15-06). One ticket can carry several positions.
+    _sold_tickets: set[tuple[str, str, int]] = field(default_factory=set)
     #: Incremental fold of the append-only ledger: (store key, last seq, state, open seqs).
     #: A full re-read every cycle made replay quadratic in ledger length.
     _fold: tuple[tuple[int, str], int, Any, dict[str, int]] | None = None
@@ -83,17 +84,19 @@ class LedgerExitBook:
     def positions(self) -> dict[str, ExitPosition]:
         return self._positions
 
-    def claim_ticket(self, ticket_id: str) -> bool:
-        """Claim one ticket for an exit sell; False when already sold.
+    def claim_ticket(self, ticket_id: str, mint: str = "") -> bool:
+        """Claim one ticket position for an exit sell; False when already sold.
 
-        The filter keys on ticket attribution (15-02): the ticket names the
-        position's origin, so two strategies racing the same ticket position
-        produce exactly one sell. A re-entry opens a new ticket and is
-        unaffected.
+        The filter keys on ticket attribution (15-02) plus the position itself
+        (mint and ``PositionOpened`` sequence): two strategies racing the same
+        ticket position produce exactly one sell, while other positions under
+        the same ticket, and a re-entry, still sell. Keying on the ticket alone
+        let the first sell of a run block every later exit under a shared ticket.
         """
-        if ticket_id in self._sold_tickets:
+        key = (ticket_id, mint, self._identity.get(mint, 0))
+        if key in self._sold_tickets:
             return False
-        self._sold_tickets.add(ticket_id)
+        self._sold_tickets.add(key)
         return True
 
     @property
@@ -203,7 +206,7 @@ class ExitRules:
 
     async def _sell(self, position: ExitPosition, price: int, reason: str) -> None:
         ticket = self._book.ticket(position.mint)
-        if not self._book.claim_ticket(ticket):
+        if not self._book.claim_ticket(ticket, position.mint):
             return
         result = await self._place_sell(position.mint, ticket, int(position.token_amount), reason)
         status = str(result["status"])
@@ -233,7 +236,7 @@ class ExitRules:
             reserves = self._curves.last_open_reserves(mint)
             if reserves is None:
                 continue
-            if not self._book.claim_ticket(self._book.ticket(mint)):
+            if not self._book.claim_ticket(self._book.ticket(mint), mint):
                 continue
             row = await self._graduate(mint, reserves[0], reserves[1])
             if row is not None:

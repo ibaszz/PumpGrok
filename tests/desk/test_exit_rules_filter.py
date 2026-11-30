@@ -80,3 +80,15 @@ def test_reentry_new_ticket_sells_again(tmp_path: Path) -> None:
     assert book.claim_ticket("SOL-20260101-001") is True
     assert book.claim_ticket("SOL-20260101-002") is True
     assert book.claim_ticket("SOL-20260101-002") is False
+
+
+def test_shared_ticket_positions_each_sell_once(tmp_path: Path) -> None:
+    """Positions under one shared ticket each sell once; a re-entry sells again."""
+    book = LedgerExitBook(ExitsSettings())
+    ticket = "SOL-20260101-001"
+    book._identity.update({"MintA": 6, "MintB": 412})
+    assert book.claim_ticket(ticket, "MintA") is True
+    assert book.claim_ticket(ticket, "MintB") is True
+    assert book.claim_ticket(ticket, "MintB") is False
+    book._identity["MintB"] = 1716  # re-entry: a new PositionOpened sequence
+    assert book.claim_ticket(ticket, "MintB") is True
