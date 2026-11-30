@@ -151,6 +151,8 @@ class LedgerStore:
         self._db.executescript(_SCHEMA)
         self._write_lock = threading.Lock()
         self._inconsistent = False
+        #: ``(seq, prev_hash, hash)`` of the last row this handle verified; None before any.
+        self._verified: tuple[int, str, str] | None = None
 
     def _require_consistent(self) -> None:
         """Refuse writes once this handle has observed an INCONSISTENT chain."""
@@ -312,11 +314,36 @@ class LedgerStore:
 
     def verify(self) -> bool:
         """Recompute every row hash in seq order; raise LedgerInconsistent on mismatch."""
+        self._verified = None
+        self._verify_rows(after_seq=0, expected_prev=GENESIS_PREV_HASH)
+        return True
+
+    def verify_new(self) -> bool:
+        """Verify only rows appended since this handle last verified (D-023).
+
+        The hot risk path calls this on every check. Rows already verified are not
+        re-hashed, so an in-place edit of an older row surfaces at the next full
+        :meth:`verify` (startup readiness, recovery, ``pumpgrok verify``). The first
+        call, an INCONSISTENT handle, or a missing anchor row runs the full
+        :meth:`verify`. The anchor row itself is re-hashed, so a replaced or edited
+        anchor fails here.
+        """
+        anchor = self._verified
+        if anchor is None or self._inconsistent:
+            return self.verify()
+        row = self._db.execute("SELECT hash FROM events WHERE seq = ?;", (anchor[0],)).fetchone()
+        if row is None:
+            return self.verify()
+        self._verify_rows(after_seq=anchor[0] - 1, expected_prev=anchor[1])
+        return True
+
+    def _verify_rows(self, *, after_seq: int, expected_prev: str) -> None:
         rows = self._db.execute(
             "SELECT seq, ts_utc, source, correlation_id, idempotency_key,"
-            " type, payload_json, prev_hash, hash FROM events ORDER BY seq ASC;"
+            " type, payload_json, prev_hash, hash FROM events WHERE seq > ?"
+            " ORDER BY seq ASC;",
+            (after_seq,),
         ).fetchall()
-        expected_prev = GENESIS_PREV_HASH
         for (
             seq,
             ts_utc,
@@ -348,8 +375,8 @@ class LedgerStore:
                 self._inconsistent = True
                 raise LedgerInconsistent(f"seq {seq}: hash mismatch", seq=seq)
             expected_prev = hash_
+            self._verified = (seq, prev_hash, hash_)
         self._inconsistent = False
-        return True
 
     def count(self) -> int:
         """Number of events stored."""

@@ -302,3 +302,19 @@ stream, routing, marks) stays a separate build. With the desk defaults (3 open p
 -30% / +120% / 1 h exits) a short recording closes few positions, so the sample grows with
 recording length, not with candidate count.
 
+
+## D-023 The risk path verifies only ledger rows appended since its last check
+
+Context: every risk check and halt evaluation re-hashed the whole ledger with
+`LedgerStore.verify()`, which made replay quadratic in ledger length. A one-hour live
+recording took 1393 s to replay, and a four-hour one would take hours.
+Decision (owner approval, 2026-11-30): `LedgerStore.verify_new()` re-hashes the last row this
+handle verified (the anchor) and every row after it, then moves the anchor. The first call,
+an INCONSISTENT handle, or a missing anchor row runs the full `verify()`. Only the two risk
+steps (`evaluate_halts`, the `ledger_inconsistent` step) use it. Startup readiness,
+recovery, `pumpgrok verify`, backup, reconcile, the risk tools and the paper close path keep
+the full `verify()`.
+Consequence: a new row that does not chain or hash is still refused on the next check, and
+the SQLite triggers still refuse UPDATE and DELETE. An in-place edit of a row older than the
+anchor, which needs the triggers dropped first, is not caught by the risk path. The next
+full `verify()` catches it.

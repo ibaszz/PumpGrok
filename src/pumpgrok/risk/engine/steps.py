@@ -93,7 +93,7 @@ class _EngineSteps:
         until the human halt-clear path appends ``HaltCleared`` (R5).
         """
         try:
-            self._store.verify()
+            self._store.verify_new()
         except LedgerInconsistent:
             return None
         state = self._fold()
@@ -178,7 +178,7 @@ class _EngineSteps:
     def _step_ledger_inconsistent(self, ctx: _StepCtx) -> None:
         ctx.mark("ledger_inconsistent")
         try:
-            self._store.verify()
+            self._store.verify_new()
         except LedgerInconsistent as exc:
             with _suppress_integrity():
                 self._store.append(
